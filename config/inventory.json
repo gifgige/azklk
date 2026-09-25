@@ -1,0 +1,6 @@
+{
+  "include_pattern": "*.md",
+  "encoding": "utf-8",
+  "max_file_bytes": 262144,
+  "notes": "Root-level Markdown corpus baseline parameters. Files exceeding max_file_bytes are flagged for review."
+}
