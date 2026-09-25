@@ -132,3 +132,69 @@ class FileRecord:
     normalized_links: list[str]
     update_timestamp: str | None
     content_hash: str
+
+
+def build_record(path: Path, encoding: str) -> FileRecord:
+    raw = path.read_bytes()
+    text, issues = decode_bytes(raw, encoding)
+    normalized = normalize_obfuscated(text)
+    filename_meta = parse_filename(path.name)
+    headings = extract_headings(text)
+    ts_match = TIMESTAMP_PATTERN.search(text)
+    body_hash = hashlib.sha256(normalized.strip().encode("utf-8")).hexdigest()
+    return FileRecord(
+        name=path.name,
+        size_bytes=len(raw),
+        sha256=hashlib.sha256(raw).hexdigest(),
+        line_count=len(text.splitlines()),
+        title=filename_meta["title"],
+        source=filename_meta["source"],
+        headings=headings,
+        encoding_issues=issues,
+        links=extract_links(text),
+        normalized_links=extract_links(normalized),
+        update_timestamp=(
+            f"{ts_match.group(1)}-{ts_match.group(2)}-{ts_match.group(3)}"
+            if ts_match else None
+        ),
+        content_hash=body_hash,
+    )
+
+
+def scan(root: Path, config: dict[str, Any]) -> dict[str, Any]:
+    """Scan root Markdown files and assemble the full inventory report."""
+    files = sorted(root.glob(config["include_pattern"]))
+    records = [build_record(p, config["encoding"]) for p in files]
+
+    issue_counter: Counter[str] = Counter()
+    link_counter: Counter[str] = Counter()
+    normalized_link_counter: Counter[str] = Counter()
+    title_counter: Counter[str] = Counter()
+    heading_counter: Counter[str] = Counter()
+    source_counter: Counter[str] = Counter()
+    content_groups: dict[str, list[str]] = defaultdict(list)
+
+    for rec in records:
+        issue_counter.update(rec.encoding_issues)
+        link_counter.update(rec.links)
+        normalized_link_counter.update(rec.normalized_links)
+        title_counter.update([rec.title])
+        heading_counter.update(rec.headings)
+        if rec.source:
+            source_counter.update([rec.source])
+        content_groups[rec.content_hash].append(rec.name)
+
+    oversized = [
+        {"name": r.name, "size_bytes": r.size_bytes}
+        for r in records if r.size_bytes > config["max_file_bytes"]
+    ]
+    duplicate_titles = {
+        title: count for title, count in sorted(title_counter.items()) if count > 1
+    }
+    duplicate_headings = {
+        heading: count for heading, count in sorted(heading_counter.items()) if count > 1
+    }
+    duplicate_bodies = {
+        hash_: names for hash_, names in sorted(content_groups.items())
+        if len(names) > 1
+    }
