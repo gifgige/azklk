@@ -60,3 +60,75 @@ def normalize_obfuscated(text: str) -> str:
     return "".join(ch for ch in folded if ch not in OBFUSCATION_CHARS)
 
 
+def extract_links(text: str) -> list[str]:
+    """Collect unique external URLs from raw text and Markdown link targets."""
+    found: set[str] = set()
+    for match in URL_PATTERN.finditer(text):
+        found.add(match.group(0).rstrip(".,;:!?"))
+    for _, target in MD_LINK_PATTERN.findall(text):
+        target = target.strip()
+        if target.startswith(("http://", "https://", "www.")):
+            found.add(target.rstrip(".,;:!?"))
+    return sorted(found)
+
+
+def decode_bytes(raw: bytes, encoding: str) -> tuple[str, list[str]]:
+    """Decode file bytes while recording encoding anomalies."""
+    issues: list[str] = []
+    if raw.startswith(b"\xef\xbb\xbf"):
+        issues.append("utf8_bom")
+    try:
+        text = raw.decode(encoding)
+    except UnicodeDecodeError as exc:
+        issues.append(f"decode_error:{exc.reason}")
+        text = raw.decode(encoding, errors="replace")
+    if "\r\n" in text:
+        issues.append("crlf_line_endings")
+    if "\ufffd" in text:
+        issues.append("replacement_char")
+    obfuscated = normalize_obfuscated(text)
+    if obfuscated != unicodedata.normalize("NFKC", text):
+        issues.append("obfuscated_characters")
+    return text, sorted(set(issues))
+
+
+def extract_headings(text: str) -> list[str]:
+    """Extract Markdown ATX headings, ignoring code-fence contents."""
+    headings: list[str] = []
+    in_fence = False
+    for line in text.splitlines():
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = HEADING_PATTERN.match(line)
+        if match:
+            headings.append(match.group(2).strip())
+    return headings
+
+
+def parse_filename(name: str) -> dict[str, str]:
+    """Split conventional ``<prefix><title>--<source>.md`` filenames."""
+    stem = name[:-3] if name.endswith(".md") else name
+    if "--" in stem:
+        title, source = stem.rsplit("--", 1)
+    else:
+        title, source = stem, ""
+    return {"title": title.strip(), "source": source.strip()}
+
+
+@dataclass(frozen=True)
+class FileRecord:
+    name: str
+    size_bytes: int
+    sha256: str
+    line_count: int
+    title: str
+    source: str
+    headings: list[str]
+    encoding_issues: list[str]
+    links: list[str]
+    normalized_links: list[str]
+    update_timestamp: str | None
+    content_hash: str
