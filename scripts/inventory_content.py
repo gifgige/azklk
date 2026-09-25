@@ -198,3 +198,67 @@ def scan(root: Path, config: dict[str, Any]) -> dict[str, Any]:
         hash_: names for hash_, names in sorted(content_groups.items())
         if len(names) > 1
     }
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "root": str(root.resolve()),
+        "config": config,
+        "summary": {
+            "file_count": len(records),
+            "total_bytes": sum(r.size_bytes for r in records),
+            "total_lines": sum(r.line_count for r in records),
+            "unique_sources": len(source_counter),
+            "unique_external_links": len(link_counter),
+            "unique_normalized_links": len(normalized_link_counter),
+            "files_with_encoding_issues": sum(1 for r in records if r.encoding_issues),
+            "duplicate_title_count": len(duplicate_titles),
+            "duplicate_heading_count": len(duplicate_headings),
+            "duplicate_body_groups": len(duplicate_bodies),
+            "oversized_file_count": len(oversized),
+            "files_without_timestamp": sum(1 for r in records if not r.update_timestamp),
+        },
+        "encoding_issue_counts": dict(sorted(issue_counter.items())),
+        "duplicate_titles": duplicate_titles,
+        "duplicate_headings": duplicate_headings,
+        "duplicate_bodies": duplicate_bodies,
+        "external_links": dict(sorted(link_counter.items())),
+        "normalized_external_links": dict(sorted(normalized_link_counter.items())),
+        "source_counts": dict(sorted(source_counter.items())),
+        "oversized_files": oversized,
+        "files": [asdict(r) for r in records],
+    }
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    """Render a concise human-readable inventory report."""
+    s = report["summary"]
+    lines = [
+        "# Content Inventory Baseline",
+        "",
+        f"Generated at: `{report['generated_at']}`",
+        "",
+        "## Summary",
+        "",
+        "| Metric | Value |",
+        "| --- | ---: |",
+    ]
+    for key, value in s.items():
+        lines.append(f"| {key} | {value} |")
+    lines += [
+        "",
+        "## Encoding Anomalies",
+        "",
+        "| Issue | Count |",
+        "| --- | ---: |",
+    ]
+    for issue, count in report["encoding_issue_counts"].items():
+        lines.append(f"| `{issue}` | {count} |")
+    if not report["encoding_issue_counts"]:
+        lines.append("| (none) | 0 |")
+
+    lines += ["", "## Duplicate Titles", ""]
+    if report["duplicate_titles"]:
+        for title, count in report["duplicate_titles"].items():
+            lines.append(f"- `{title}` ({count} files)")
+    else:
+        lines.append("None detected.")
