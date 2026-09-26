@@ -136,3 +136,52 @@ class ConfigTests(unittest.TestCase):
 
 
 class ScanTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.config = inv.load_config(None)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_basic_aggregation(self):
+        (self.root / "a--src1.md").write_text(
+            "# Hello\nhttp://example.com/x\n更新时间：2026年09月06日15时28分20秒\n",
+            encoding="utf-8",
+        )
+        (self.root / "b--src2.md").write_text(
+            "# Hello\nhttp://example.com/y\n", encoding="utf-8"
+        )
+        report = inv.scan(self.root, self.config)
+        self.assertEqual(report["summary"]["file_count"], 2)
+        self.assertEqual(report["summary"]["unique_external_links"], 2)
+        self.assertEqual(report["summary"]["files_without_timestamp"], 1)
+        self.assertEqual(report["duplicate_headings"], {"Hello": 2})
+        self.assertEqual(report["files"][0]["update_timestamp"], "2026-09-06")
+
+    def test_encoding_issues_counted(self):
+        (self.root / "a.md").write_bytes(b"\xef\xbb\xbfhello\r\n")
+        report = inv.scan(self.root, self.config)
+        self.assertEqual(report["summary"]["files_with_encoding_issues"], 1)
+        self.assertEqual(report["encoding_issue_counts"]["utf8_bom"], 1)
+        self.assertEqual(report["encoding_issue_counts"]["crlf_line_endings"], 1)
+
+    def test_duplicate_body_detection(self):
+        body = "same content\n"
+        (self.root / "a.md").write_text(body, encoding="utf-8")
+        (self.root / "b.md").write_text(body, encoding="utf-8")
+        report = inv.scan(self.root, self.config)
+        self.assertEqual(report["summary"]["duplicate_body_groups"], 1)
+        self.assertEqual(len(next(iter(report["duplicate_bodies"].values()))), 2)
+
+    def test_oversized_flag(self):
+        cfg = dict(self.config, max_file_bytes=5)
+        (self.root / "a.md").write_text("0123456789", encoding="utf-8")
+        report = inv.scan(self.root, cfg)
+        self.assertEqual(report["summary"]["oversized_file_count"], 1)
+        self.assertEqual(report["oversized_files"][0]["size_bytes"], 10)
+
+    def test_empty_directory(self):
+        report = inv.scan(self.root, self.config)
+        self.assertEqual(report["summary"]["file_count"], 0)
+        self.assertEqual(report["summary"]["total_bytes"], 0)
