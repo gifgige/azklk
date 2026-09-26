@@ -262,3 +262,70 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append(f"- `{title}` ({count} files)")
     else:
         lines.append("None detected.")
+
+    lines += ["", "## Duplicate Body Hashes", ""]
+    if report["duplicate_bodies"]:
+        for digest, names in report["duplicate_bodies"].items():
+            lines.append(f"- `{digest[:12]}`: {', '.join(names)}")
+    else:
+        lines.append("None detected.")
+
+    lines += ["", "## External Links (top 25 by frequency)", "", "| Link | Files |", "| --- | ---: |"]
+    for link, count in sorted(
+        report["external_links"].items(), key=lambda kv: (-kv[1], kv[0])
+    )[:25]:
+        lines.append(f"| `{link}` | {count} |")
+    if not report["external_links"]:
+        lines.append("| (none) | 0 |")
+
+    lines += ["", "## Oversized Files", ""]
+    if report["oversized_files"]:
+        for item in report["oversized_files"]:
+            lines.append(f"- `{item['name']}` ({item['size_bytes']} bytes)")
+    else:
+        lines.append("None detected.")
+
+    lines += ["", "## File Details", "", "| File | Bytes | Lines | Source | Issues | Links |", "| --- | ---: | ---: | --- | --- | ---: |"]
+    for rec in report["files"]:
+        issues = ", ".join(rec["encoding_issues"]) or "-"
+        lines.append(
+            f"| `{rec['name']}` | {rec['size_bytes']} | {rec['line_count']} | "
+            f"{rec['source'] or '-'} | {issues} | {len(rec['links'])} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path("."),
+                        help="Directory containing root Markdown files")
+    parser.add_argument("--config", type=Path, default=Path("config/inventory.json"),
+                        help="Optional JSON configuration file")
+    parser.add_argument("--json-out", type=Path, default=Path("docs/generated/inventory.json"),
+                        help="Output path for JSON report")
+    parser.add_argument("--md-out", type=Path, default=Path("docs/generated/inventory-report.md"),
+                        help="Output path for Markdown report")
+    args = parser.parse_args(argv)
+
+    try:
+        config = load_config(args.config)
+        if not args.root.is_dir():
+            raise ValueError(f"Root directory does not exist: {args.root}")
+        report = scan(args.root, config)
+        for out in (args.json_out, args.md_out):
+            out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        args.md_out.write_text(render_markdown(report), encoding="utf-8")
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"inventory error: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Scanned {report['summary']['file_count']} files -> "
+          f"{args.json_out}, {args.md_out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
