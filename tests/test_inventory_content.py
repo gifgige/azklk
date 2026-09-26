@@ -91,3 +91,48 @@ class ExtractHeadingsTests(unittest.TestCase):
         )
 
 
+class ParseFilenameTests(unittest.TestCase):
+    def test_with_source(self):
+        self.assertEqual(
+            inv.parse_filename("2026 简报：测试--信州财经.md"),
+            {"title": "2026 简报：测试", "source": "信州财经"},
+        )
+
+    def test_without_source(self):
+        self.assertEqual(
+            inv.parse_filename("README.md"),
+            {"title": "README", "source": ""},
+        )
+
+    def test_multiple_separators_uses_last(self):
+        self.assertEqual(
+            inv.parse_filename("a--b--c.md")["source"],
+            "c",
+        )
+
+
+class ConfigTests(unittest.TestCase):
+    def test_defaults_when_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = inv.load_config(Path(tmp) / "missing.json")
+            self.assertEqual(cfg["include_pattern"], "*.md")
+            self.assertEqual(cfg["encoding"], "utf-8")
+            self.assertEqual(cfg["max_file_bytes"], 262144)
+
+    def test_override_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cfg.json"
+            path.write_text(json.dumps({"max_file_bytes": 10}), encoding="utf-8")
+            cfg = inv.load_config(path)
+            self.assertEqual(cfg["max_file_bytes"], 10)
+            self.assertEqual(cfg["encoding"], "utf-8")
+
+    def test_non_object_config_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cfg.json"
+            path.write_text("[1, 2]", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                inv.load_config(path)
+
+
+class ScanTests(unittest.TestCase):
