@@ -185,3 +185,48 @@ class ScanTests(unittest.TestCase):
         report = inv.scan(self.root, self.config)
         self.assertEqual(report["summary"]["file_count"], 0)
         self.assertEqual(report["summary"]["total_bytes"], 0)
+
+
+class RenderMarkdownTests(unittest.TestCase):
+    def test_render_contains_sections(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a--src.md").write_text("# Hi\n", encoding="utf-8")
+            report = inv.scan(root, inv.load_config(None))
+            md = inv.render_markdown(report)
+        for heading in ("## Summary", "## Encoding Anomalies",
+                        "## Duplicate Titles", "## External Links",
+                        "## File Details"):
+            self.assertIn(heading, md)
+        self.assertIn("`a--src.md`", md)
+
+
+class CliTests(unittest.TestCase):
+    def test_cli_writes_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "corpus"
+            root.mkdir()
+            (root / "a.md").write_text("hello\n", encoding="utf-8")
+            jout = Path(tmp) / "out" / "inv.json"
+            mout = Path(tmp) / "out" / "inv.md"
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--root", str(root),
+                 "--json-out", str(jout), "--md-out", str(mout)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(jout.read_text(encoding="utf-8"))
+            self.assertEqual(data["summary"]["file_count"], 1)
+            self.assertIn("## Summary", mout.read_text(encoding="utf-8"))
+
+    def test_cli_invalid_root_returns_error(self):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--root", "definitely_missing_dir_xyz"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("inventory error", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
