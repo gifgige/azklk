@@ -44,3 +44,50 @@ class DecodeBytesTests(unittest.TestCase):
         self.assertIn("decode_error:invalid start byte", issues)
         self.assertIn("replacement_char", issues)
 
+    def test_obfuscated_characters_detected(self):
+        raw = "H\u0332F\u033233\u03326\u0332.C\u0332C\u0332".encode("utf-8")
+        _, issues = inv.decode_bytes(raw, "utf-8")
+        self.assertIn("obfuscated_characters", issues)
+
+
+class NormalizationTests(unittest.TestCase):
+    def test_combining_marks_folded(self):
+        obfuscated = "H\u0332F\u033233\u03326\u0332.C\u0332C\u0332"
+        self.assertEqual(inv.normalize_obfuscated(obfuscated), "HF336.CC")
+
+    def test_mathematical_glyphs_folded(self):
+        self.assertEqual(
+            inv.normalize_obfuscated("WWW.\U0001d7d9\U0001d7d5\U0001d405\U0001d405.\U0001d4c9\U0001d413"),
+            "WWW.95HF.VIP",
+        )
+
+    def test_zero_width_characters_removed(self):
+        self.assertEqual(inv.normalize_obfuscated("a\u200bb\u200cc\u200dd\ufeffe"), "abcde")
+
+
+class ExtractLinksTests(unittest.TestCase):
+    def test_raw_and_markdown_links(self):
+        text = "visit http://example.com/a and [img](https://i.postimg.cc/x/y.jpg)"
+        links = inv.extract_links(text)
+        self.assertEqual(links, ["http://example.com/a", "https://i.postimg.cc/x/y.jpg"])
+
+    def test_deduplication_and_trailing_punctuation(self):
+        text = "http://a.test. http://a.test, www.b.test"
+        self.assertEqual(inv.extract_links(text), ["http://a.test", "www.b.test"])
+
+    def test_empty_input(self):
+        self.assertEqual(inv.extract_links(""), [])
+
+
+class ExtractHeadingsTests(unittest.TestCase):
+    def test_atx_headings_and_fence_ignore(self):
+        text = "# First\n\n```\n# Not a heading\n```\n\n## Second ##\n"
+        self.assertEqual(inv.extract_headings(text), ["First", "Second"])
+
+    def test_html_heading_not_counted(self):
+        self.assertEqual(
+            inv.extract_headings("<strong><h1>Title</h1></strong>"),
+            [],
+        )
+
+
