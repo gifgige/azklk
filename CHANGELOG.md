@@ -25,3 +25,17 @@ project's local date (`YYYY-MM-DD`).
 - Scaffold directories `content/`, `docs/generated/`, `scripts/`, `tests/`,
   and `config/`.
 
+### Changed
+
+- No legacy root Markdown files were modified; the corpus remains the frozen
+  baseline input.
+
+### Migration Risks Recorded
+
+- Obfuscated domains (combining marks / math alphanumerics) in 239 files break
+  naive URL matching.
+- Uniform CRLF endings and near-identical bodies across 500 files complicate
+  hashing-based de-duplication and line-ending normalization.
+- Inline `<strong><h1>` markup is invisible to Markdown ATX heading checks.
+- Source suffixes derived from filenames are non-unique (445 distinct values
+  for 500 files) and must not be used as primary keys.
