@@ -20,3 +20,16 @@
     └── test_inventory_content.py # Unit + CLI tests for the scanner
 ```
 
+## Data Flow
+
+```
+root *.md ──► scripts/inventory_content.py ──► docs/generated/inventory.json
+                    ▲                       └──► docs/generated/inventory-report.md
+                    └── config/inventory.json
+```
+
+`scan()` is pure with respect to the filesystem: it takes a `Path` root and a
+config dict and returns a JSON-serializable dict. Only `main()` writes output.
+This makes the core logic directly unit-testable with temporary fixture
+directories.
+
