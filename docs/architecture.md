@@ -33,3 +33,18 @@ config dict and returns a JSON-serializable dict. Only `main()` writes output.
 This makes the core logic directly unit-testable with temporary fixture
 directories.
 
+## Key Modules and Responsibilities (`scripts/inventory_content.py`)
+
+| Symbol | Responsibility |
+| --- | --- |
+| `load_config()` | Merge JSON config with defaults; reject non-object config. |
+| `normalize_obfuscated()` | NFKD/NFKC fold + strip combining/zero-width marks. |
+| `extract_links()` | Unique URLs from raw text and Markdown link targets. |
+| `decode_bytes()` | UTF-8 decode with anomaly detection (`utf8_bom`, `crlf_line_endings`, `obfuscated_characters`, `decode_error`, `replacement_char`). |
+| `extract_headings()` | ATX heading extraction with code-fence awareness. |
+| `parse_filename()` | Split `<title>--<source>.md`. |
+| `build_record()` | Build an immutable `FileRecord` for one file. |
+| `scan()` | Aggregate records into counts, duplicates, links, sizes. |
+| `render_markdown()` | Deterministic Markdown report rendering. |
+| `main()` | CLI argument handling, error reporting, file output. |
+
