@@ -25,3 +25,15 @@ under the current threshold. All 500 files share the same single `更新时间`
 value, indicating a bulk-generated snapshot rather than organically dated
 content.
 
+## 2. Encoding Anomalies
+
+| Issue | Files | Interpretation |
+| --- | ---: | --- |
+| `crlf_line_endings` | 500 | Windows `\r\n` line endings throughout the corpus. |
+| `obfuscated_characters` | 239 | Combining diacritical marks (e.g. `H̲F̲3̲3̲6̲.̲C̲C̲`) or mathematical bold/sans-serif glyphs (`𝟗𝟓𝐇𝐅.𝐕𝐈𝐏`) inserted into domain strings to defeat naive URL matching. |
+
+No `utf8_bom`, `decode_error`, or `replacement_char` conditions were observed;
+all 500 files decode cleanly as UTF-8. The `normalize_obfuscated()` helper in
+`scripts/inventory_content.py` folds these glyphs via NFKD/NFKC before link
+extraction so that obfuscated domains are still countable.
+
