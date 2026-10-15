@@ -55,3 +55,11 @@ directories.
 - Config and root errors exit with status `1` and a message on stderr.
 - Both JSON and Markdown outputs are written only after `scan()` succeeds.
 
+## Migration Direction
+
+The root corpus is treated as a frozen legacy input. Subsequent milestones
+will introduce transformation and validation modules under `scripts/` (or a
+package) that read from the root corpus and emit sanitized artifacts into
+`content/`, while keeping `docs/generated/` as the audit trail. Any move of
+root files must be accompanied by updates to `config/inventory.json` and
+regeneration of the baseline report.
