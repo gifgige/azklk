@@ -37,3 +37,17 @@ all 500 files decode cleanly as UTF-8. The `normalize_obfuscated()` helper in
 `scripts/inventory_content.py` folds these glyphs via NFKD/NFKC before link
 extraction so that obfuscated domains are still countable.
 
+## 3. Duplicate Title / Body Analysis
+
+- **Filename-derived titles**: 0 duplicates. Titles are derived by stripping
+  the trailing `--<source>.md` suffix; source suffixes are not unique (445
+  distinct values across 500 files), so some sources appear multiple times.
+- **Markdown ATX headings**: 0 extracted headings. The corpus uses raw
+  `<strong><h1>...</h1></strong>` HTML rather than Markdown heading syntax,
+  so heading-based checks are currently a no-op on this corpus.
+- **Normalized body SHA-256**: 0 duplicate groups. However, the opening
+  promotional block and most body paragraphs are shared verbatim across all
+  files; only the first line's keyword slot and the trailing `更新时间`
+  slogan differ. A whole-file hash therefore understates near-duplication.
+  Future milestones should add shingle/similarity detection.
+
