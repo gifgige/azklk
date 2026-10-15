@@ -48,3 +48,10 @@ directories.
 | `render_markdown()` | Deterministic Markdown report rendering. |
 | `main()` | CLI argument handling, error reporting, file output. |
 
+## Invariants
+
+- Reports are deterministic apart from `generated_at` (UTC ISO-8601).
+- The scanner never modifies any `*.md` in the scanned root.
+- Config and root errors exit with status `1` and a message on stderr.
+- Both JSON and Markdown outputs are written only after `scan()` succeeds.
+
