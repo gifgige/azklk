@@ -51,3 +51,27 @@ extraction so that obfuscated domains are still countable.
   slogan differ. A whole-file hash therefore understates near-duplication.
   Future milestones should add shingle/similarity detection.
 
+## 4. External Link Baseline
+
+All 13 distinct links appear in all 500 files:
+
+### Domain-like strings (obfuscated in source; normalized below)
+
+| Normalized form | Raw variants | Occurrence |
+| --- | --- | ---: |
+| `WWW.95HF.VIP` | `WWW.𝟗𝟓𝐇𝐅.𝐕𝐈𝐏` | 500 |
+| `http://www.HF336.cc` | `http://www.𝗛𝗙𝟯𝟯𝟲.𝗰𝗰` | 500 |
+| `http://www.96HF.VIP` | `http://www.𝟵𝟲𝗛𝗙.𝗩𝗜𝗣` | 500 |
+
+### Image and image-landing URLs
+
+- `https://i.postimg.cc/rFBwTqYX/666.jpg` → `https://postimg.cc/Xpgbc6bQ`
+- `https://i.postimg.cc/1XgyxdGR/888.jpg` → `https://postimg.cc/RJzkKXp2`
+- `https://i.postimg.cc/5NPR0Z1j/2222.jpg` → `https://postimg.cc/mtHwppPG`
+- `https://i.postimg.cc/02rCtrR9/44444.jpg` → `https://postimg.cc/JGVJ0rzF`
+- `https://i.postimg.cc/tTJFTmz1/33333.jpg` → `https://postimg.cc/nj8XS2gZ`
+
+Each of the 8 image-related URLs also occurs in all 500 files. The corpus is
+homogeneous with respect to outbound references: there is no link diversity to
+preserve, and link rewriting or removal can be treated as a bulk operation.
+
