@@ -75,3 +75,18 @@ Each of the 8 image-related URLs also occurs in all 500 files. The corpus is
 homogeneous with respect to outbound references: there is no link diversity to
 preserve, and link rewriting or removal can be treated as a bulk operation.
 
+## 5. Content Contract Observed
+
+Each file follows the same template:
+
+1. First line: a keyword phrase followed by three `信誉平台` / `官网` slots,
+   `网址复制浏览器打开...` instruction, and a promotional bonus bracket.
+2. `<strong><h1>导师带赚，两期必中: WWW.𝟗𝟓𝐇𝐅.𝐕𝐈𝐏 点击注册即可</h1></strong>`.
+3. Two `📢✅` call-to-action lines with obfuscated URLs.
+4. Five Markdown image links followed by a shared Chinese promotional body.
+5. A `更新时间：YYYY年MM月DD日HH时MM分SS秒【...】` footer line.
+6. Three trailing image links.
+
+This contract is documented for migration safety only; the content itself is
+not endorsed or verified. See `docs/architecture.md` for the planned directory
+layout and `CHANGELOG.md` for migration risks.
