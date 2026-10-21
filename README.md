@@ -10,3 +10,30 @@ incrementally refactor them.
 
 ## Current Usage
 
+### Run the baseline inventory
+
+```bash
+python scripts/inventory_content.py
+```
+
+Outputs:
+
+- `docs/generated/inventory.json` — full per-file dataset + aggregate metrics
+- `docs/generated/inventory-report.md` — human-readable summary
+
+Options:
+
+```bash
+python scripts/inventory_content.py \
+  --root . \
+  --config config/inventory.json \
+  --json-out docs/generated/inventory.json \
+  --md-out docs/generated/inventory-report.md
+```
+
+### Run tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
