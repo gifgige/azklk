@@ -57,3 +57,15 @@ python -m unittest discover -s tests -v
 See `docs/content-inventory.md` for the full analysis and `docs/architecture.md`
 for the directory contract.
 
+## Directory Structure
+
+| Path | Purpose |
+| --- | --- |
+| `*.md` | Legacy root corpus (frozen baseline input) |
+| `content/` | Destination for normalized/refactored content |
+| `config/` | Scanner and pipeline configuration |
+| `scripts/` | Inventory and future transformation tools |
+| `docs/` | Design docs and baseline findings |
+| `docs/generated/` | Reproducible generated reports |
+| `tests/` | Unit and CLI tests |
+
