@@ -69,3 +69,31 @@ for the directory contract.
 | `docs/generated/` | Reproducible generated reports |
 | `tests/` | Unit and CLI tests |
 
+## Migration Risks
+
+1. **Near-duplicate body content:** Whole-file hashes show 0 duplicates, but
+   the body paragraphs are nearly identical across all 500 files. Any
+   de-duplication based on whole-file hashes will miss this; use shingling or
+   template-aware comparison before removing content.
+2. **Obfuscated URLs:** 239 files embed combining marks or mathematical
+   Unicode glyphs inside domain names. Plain-text URL regexes or naive string
+   replacement will fail on these files. Always normalize with
+   `normalize_obfuscated()` first.
+3. **CRLF line endings:** All files use `\r\n`. Rewriting with LF changes every
+   byte and invalidates existing SHA-256 hashes; decide on line-ending policy
+   before bulk writes.
+4. **Filename collision on title extraction:** `parse_filename()` splits on the
+   last `--`; 445 distinct source suffixes for 500 files means sources are not
+   unique identifiers. Do not use `<source>` as a primary key.
+5. **HTML-in-Markdown:** `<strong><h1>...</h1></strong>` is not parsed by the
+   ATX heading detector. Heading-based transformations must account for inline
+   HTML.
+6. **External link uniformity:** All 13 links occur in every file. Removing or
+   rewriting them is a bulk change affecting the entire corpus; validate
+   against a backup or git-tracked baseline before committing transformations.
+7. **Generated artifacts:** `docs/generated/` is derived output. Regenerate it
+   after any corpus change rather than hand-editing.
+
+## Changelog
+
+See `CHANGELOG.md`.
