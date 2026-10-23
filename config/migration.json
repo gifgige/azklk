@@ -1,0 +1,11 @@
+{
+  "source_root": ".",
+  "content_root": "content/articles",
+  "year_folder": "2026",
+  "encoding": "utf-8",
+  "line_ending": "crlf",
+  "redirects_path": "docs/redirects.json",
+  "canonical_base_url": "/articles",
+  "default_tags": ["legacy-corpus", "migrated"],
+  "notes": "Controls Markdown migration into year folders, front matter generation, and legacy-path redirects. canonical_base_url may be a site-relative prefix or an absolute origin; override with --canonical-base."
+}
