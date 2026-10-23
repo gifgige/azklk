@@ -333,3 +333,112 @@ def collect_sources(
         raise MigrationError(f"Source root does not exist: {source_root}")
     if redirects_path.is_dir():
         raise MigrationError(f"Redirects path is a directory: {redirects_path}")
+
+    candidates = sorted(p for p in source_root.glob("*.md") if p.is_file())
+    for path in candidates:
+        if path.resolve() == redirects_path.resolve():
+            raise MigrationError("Redirects file must not be inside the scanned root")
+    # Reject any file that already has front matter to avoid double migration.
+    for path in candidates:
+        raw = path.read_bytes()
+        try:
+            text = raw.decode(encoding)
+        except (UnicodeDecodeError, LookupError) as exc:
+            raise MigrationError(f"Cannot decode {path.name}: {exc}") from exc
+        if FRONT_MATTER_PATTERN.match(text):
+            raise MigrationError(f"Already has front matter: {path}")
+
+    staged: list[dict[str, Any]] = []
+    used_slugs: set[str] = set()
+    for path in candidates:
+        meta = parse_filename(path.name)
+        raw = path.read_bytes()
+        text = raw.decode(encoding)
+        existing_meta, body = split_front_matter(text)
+        title = existing_meta.get("title") or meta["title"]
+        if not title:
+            raise MigrationError(f"Empty title in {path.name}")
+        source = existing_meta.get("source") or meta["source"] or "unknown"
+        published_at, note = parse_published_at(body, meta["year"], year_folder)
+        if not published_at:
+            raise MigrationError(f"Missing published_at in {path.name}: {note}")
+        slug = slugify(existing_meta.get("slug") or meta["raw_title"])
+        if slug in used_slugs:
+            raise MigrationError(f"Duplicate slug detected: {slug}")
+        used_slugs.add(slug)
+        legacy_path = path.name
+        new_path = f"{content_root.strip('/')}/{year_folder}/{slug}.md"
+        entry = {
+            "legacy_path": legacy_path,
+            "new_path": new_path,
+            "title": title,
+            "source": source,
+            "channel": infer_channel(title, source),
+            "published_at": published_at,
+            "slug": slug,
+            "tags": list(default_tags),
+            "canonical_url": build_canonical_url(canonical_base_url, new_path),
+            "body": body,
+            "line_ending": "\r\n" if "\r\n" in raw.decode(encoding) else "\n",
+            "timestamp_note": note,
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
+        staged.append(entry)
+
+    redirect_map = build_redirect_map(
+        staged, content_root=content_root, year_folder=year_folder
+    )
+    return staged, redirect_map
+
+
+def render_migrated(entry: dict[str, Any], body: str, line_ending: str) -> str:
+    """Compose front matter plus rewritten body with a consistent line ending."""
+    meta = ArticleMeta(
+        title=entry["title"],
+        source=entry["source"],
+        channel=entry["channel"],
+        published_at=entry["published_at"],
+        slug=entry["slug"],
+        tags=tuple(entry["tags"]),
+        canonical_url=entry["canonical_url"],
+        legacy_path=entry["legacy_path"],
+        new_path=entry["new_path"],
+        body_sha256=entry["sha256"],
+        rewritten_links=0,
+    )
+    eol = "\r\n" if line_ending == "crlf" else "\n"
+    content = render_front_matter(meta) + eol + eol + body.lstrip("\r\n")
+    content = content.replace("\r\n", "\n")
+    return content.replace("\n", eol) if eol == "\r\n" else content
+
+
+def migrate(
+    source_root: Path,
+    *,
+    config: dict[str, Any] | None = None,
+    dry_run: bool = False,
+    move: bool = False,
+    canonical_base_url: str | None = None,
+) -> dict[str, Any]:
+    """Execute the migration and return a structured report."""
+    cfg = load_migration_config(config and Path(config.get("_config_path", "")) or None)
+    if config:
+        cfg.update({k: v for k, v in config.items() if not k.startswith("_")})
+    if canonical_base_url is not None:
+        cfg["canonical_base_url"] = canonical_base_url
+
+    repo_root = source_root if config is None else Path(config.get("_root", source_root))
+    content_root = cfg["content_root"].strip("/")
+    year_folder = str(cfg["year_folder"])
+    target_dir = repo_root / content_root / year_folder
+    redirects_path = repo_root / cfg["redirects_path"]
+
+    staged, redirect_map = collect_sources(
+        source_root,
+        year_folder=year_folder,
+        encoding=cfg["encoding"],
+        redirects_path=redirects_path,
+        content_root=content_root,
+        canonical_base_url=cfg["canonical_base_url"],
+        default_tags=list(cfg["default_tags"]),
+    )
