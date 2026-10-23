@@ -442,3 +442,124 @@ def migrate(
         canonical_base_url=cfg["canonical_base_url"],
         default_tags=list(cfg["default_tags"]),
     )
+
+    records: list[ArticleMeta] = []
+    total_rewrites = 0
+    written: list[tuple[Path, str]] = []
+    for entry in staged:
+        rewritten_body, rewrites = rewrite_relative_links(entry["body"], redirect_map)
+        total_rewrites += rewrites
+        rendered = render_migrated(entry, rewritten_body, cfg["line_ending"])
+        dest = repo_root / entry["new_path"]
+        if not dry_run:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(rendered.encode(cfg["encoding"]))
+            written.append((dest, entry["sha256"]))
+        records.append(
+            ArticleMeta(
+                title=entry["title"],
+                source=entry["source"],
+                channel=entry["channel"],
+                published_at=entry["published_at"],
+                slug=entry["slug"],
+                tags=tuple(entry["tags"]),
+                canonical_url=entry["canonical_url"],
+                legacy_path=entry["legacy_path"],
+                new_path=entry["new_path"],
+                body_sha256=entry["sha256"],
+                rewritten_links=rewrites,
+            )
+        )
+
+    redirects_doc = {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "version": 1,
+        "content_root": content_root,
+        "year_folder": year_folder,
+        "summary": {
+            "article_count": len(records),
+            "redirect_count": len(redirect_map),
+            "rewritten_links": total_rewrites,
+            "channels": dict(
+                sorted(
+                    (channel, sum(1 for r in records if r.channel == channel))
+                    for channel in {r.channel for r in records}
+                )
+            ),
+        },
+        "redirects": [
+            {"from": old, "to": new}
+            for old, new in sorted(redirect_map.items())
+        ],
+        "articles": [asdict(r) for r in records],
+    }
+
+    if not dry_run:
+        # Verify all targets before removing any legacy files on --move.
+        for dest, _ in written:
+            if not dest.is_file() or dest.stat().st_size == 0:
+                raise MigrationError(f"Verification failed for written target: {dest}")
+        redirects_path.parent.mkdir(parents=True, exist_ok=True)
+        redirects_path.write_text(
+            json.dumps(redirects_doc, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        if move:
+            for entry in staged:
+                (source_root / entry["legacy_path"]).unlink()
+
+    return {
+        "dry_run": dry_run,
+        "moved": move and not dry_run,
+        "target_dir": str(target_dir),
+        "redirects_path": str(redirects_path),
+        "summary": redirects_doc["summary"],
+        "redirects": redirect_map,
+        "articles": [asdict(r) for r in records],
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Migrate root Markdown files into content/articles/<year>/ with front matter."
+    )
+    parser.add_argument("--root", default=".", help="Directory containing legacy root Markdown files")
+    parser.add_argument("--config", default="config/migration.json", help="Migration config JSON")
+    parser.add_argument("--canonical-base", default=None, help="Override canonical URL base")
+    parser.add_argument("--dry-run", action="store_true", help="Validate and report without writing")
+    parser.add_argument(
+        "--move",
+        action="store_true",
+        help="Remove legacy sources after targets and redirect map are verified",
+    )
+    parser.add_argument("--report-out", default=None, help="Optional path for JSON migration report")
+    args = parser.parse_args(argv)
+
+    try:
+        root = Path(args.root)
+        cfg_path = Path(args.config)
+        cfg = load_migration_config(cfg_path)
+        if args.config and cfg_path.is_file():
+            cfg["_config_path"] = str(cfg_path)
+        cfg["_root"] = root
+        result = migrate(root, config=cfg, dry_run=args.dry_run, move=args.move,
+                         canonical_base_url=args.canonical_base)
+    except (MigrationError, OSError, ValueError) as exc:
+        print(f"migration error: {exc}", file=sys.stderr)
+        return 1
+
+    if args.report_out:
+        out = Path(args.report_out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    summary = result["summary"]
+    print(
+        f"migration {'simulated' if args.dry_run else 'complete'}: "
+        f"{summary['article_count']} articles, {summary['redirect_count']} redirects, "
+        f"{summary['rewritten_links']} links rewritten"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
