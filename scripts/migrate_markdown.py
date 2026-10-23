@@ -223,3 +223,113 @@ def render_front_matter(meta: ArticleMeta) -> str:
     return "\n".join(lines)
 
 
+def normalize_target(target: str, redirect_map: dict[str, str]) -> tuple[str, bool]:
+    """Rewrite a relative link target to its migrated destination.
+
+    External URLs, anchors, mailto/tel/data links and absolute site paths are
+    left untouched. Legacy root ``*.md`` targets and wikilinks are looked up in
+    ``redirect_map``; query strings and fragments are preserved.
+    """
+    stripped = target.strip()
+    if not stripped or stripped.startswith(("http://", "https://", "//", "#", "/", "mailto:", "tel:", "data:")):
+        return target, False
+    path_part, sep, suffix = stripped.partition("?")
+    fragment = ""
+    if "#" in suffix:
+        suffix, _, fragment = suffix.partition("#")
+    path_part, _, hash_fragment = path_part.partition("#")
+    if hash_fragment:
+        fragment = hash_fragment + ("#" + fragment if fragment else "")
+    decoded = unquote(path_part)
+    key = decoded if decoded.startswith(("content/", "docs/")) else decoded
+    if key in redirect_map:
+        rebuilt = redirect_map[key] + (f"?{suffix}" if sep else "") + (f"#{fragment}" if fragment else "")
+        return rebuilt, True
+    # Wiki-style "Some Title" or "Some Title.md" reference resolved by filename stem.
+    stem_key = decoded[:-3] if decoded.lower().endswith(".md") else decoded
+    for legacy, new in redirect_map.items():
+        legacy_stem = Path(legacy).stem
+        if legacy_stem == stem_key or legacy_stem.lower() == stem_key.lower():
+            rebuilt = new + (f"?{suffix}" if sep else "") + (f"#{fragment}" if fragment else "")
+            return rebuilt, True
+    return target, False
+
+
+def rewrite_relative_links(body: str, redirect_map: dict[str, str]) -> tuple[str, int]:
+    """Replace legacy relative Markdown/HTML links and wikilinks in ``body``."""
+    count = 0
+
+    def replace_md(match: re.Match[str]) -> str:
+        nonlocal count
+        prefix, target = match.group(1), match.group(2)
+        new_target, changed = normalize_target(target, redirect_map)
+        if changed:
+            count += 1
+        return f"{prefix}({new_target})"
+
+    def replace_html(match: re.Match[str]) -> str:
+        nonlocal count
+        attr, quote_char, target = match.group(1), match.group(2), match.group(3)
+        new_target, changed = normalize_target(target, redirect_map)
+        if changed:
+            count += 1
+        return f"{attr}={quote_char}{new_target}{quote_char}"
+
+    def replace_wiki(match: re.Match[str]) -> str:
+        nonlocal count
+        target = match.group(1).strip()
+        new_target, changed = normalize_target(target, redirect_map)
+        if changed:
+            count += 1
+            return f"[{match.group(0).split('|', 1)[-1].rstrip(']')}]({quote(new_target)})" if "|" in match.group(0) else f"[{Path(new_target).stem}]({quote(new_target)})"
+        return match.group(0)
+
+    body = MD_LINK_PATTERN.sub(replace_md, body)
+    body = HTML_LINK_PATTERN.sub(replace_html, body)
+    body = WIKILINK_PATTERN.sub(replace_wiki, body)
+    return body, count
+
+
+def build_redirect_map(
+    entries: list[dict[str, Any]],
+    *,
+    content_root: str = "content/articles",
+    year_folder: str = "2026",
+) -> dict[str, str]:
+    """Map legacy root-relative paths to new content paths."""
+    mapping: dict[str, str] = {}
+    for entry in entries:
+        legacy = entry["legacy_path"]
+        new = entry["new_path"]
+        mapping[legacy] = new
+        content_prefix = f"{content_root.strip('/')}/{year_folder}/"
+        if new.startswith(content_prefix):
+            mapping[f"{content_prefix}{Path(new).name}"] = new
+    return mapping
+
+
+def build_canonical_url(base_url: str, new_path: str) -> str:
+    """Build a canonical URL from a site-relative prefix or absolute origin."""
+    base = base_url.rstrip("/")
+    path = new_path.replace("\\", "/").lstrip("/")
+    if base.startswith(("http://", "https://")):
+        return f"{base}/{path}"
+    base = base.lstrip("/")
+    return f"/{base}/{path}" if base else f"/{path}"
+
+
+def collect_sources(
+    source_root: Path,
+    *,
+    year_folder: str,
+    encoding: str,
+    redirects_path: Path,
+    content_root: str,
+    canonical_base_url: str,
+    default_tags: list[str],
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Read and validate every legacy Markdown file into staging records."""
+    if not source_root.is_dir():
+        raise MigrationError(f"Source root does not exist: {source_root}")
+    if redirects_path.is_dir():
+        raise MigrationError(f"Redirects path is a directory: {redirects_path}")
