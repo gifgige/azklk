@@ -249,3 +249,138 @@ def infer_channel(title: str, source: str) -> str:
     return "general"
 
 
+def parse_filename(name: str) -> dict[str, str]:
+    """Split ``<year> <prefix><title>--<source>.md`` into components."""
+    stem = name[:-3] if name.lower().endswith(".md") else name
+    if "--" in stem:
+        title_part, source = stem.rsplit("--", 1)
+    else:
+        title_part, source = stem, ""
+    match = YEAR_FILENAME_PATTERN.match(title_part.strip())
+    return {
+        "year": match.group("year") if match else "",
+        "title": (match.group("rest") if match else title_part).strip(),
+        "source": source.strip(),
+        "raw_title": title_part.strip(),
+    }
+
+
+def parse_date(value: Any, formats: tuple[str, ...] = DATE_FORMATS) -> str:
+    """Validate ``published_at`` and return a normalized ISO date (``YYYY-MM-DD``)."""
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if not isinstance(value, str):
+        raise InvalidDateError(
+            f"invalid published_at: expected date string, got {type(value).__name__}",
+            code="invalid_date",
+        )
+    text = value.strip()
+    if not text:
+        raise InvalidDateError("empty published_at", code="invalid_date")
+    for fmt in formats:
+        try:
+            return datetime.strptime(text, fmt).date().isoformat()
+        except ValueError:
+            continue
+    raise InvalidDateError(f"invalid published_at: {value!r}", code="invalid_date")
+
+
+def validate_date(value: Any, schema: dict[str, Any], location: str) -> str:
+    """Validate a date field honouring the schema's ``fail_on_invalid_date`` flag."""
+    formats = tuple(schema.get("field_rules", {}).get("published_at", {}).get("formats", DATE_FORMATS))
+    try:
+        return parse_date(value, formats)
+    except InvalidDateError as exc:
+        if schema.get("fail_on_invalid_date", True):
+            raise InvalidDateError(f"{location}: {exc}", code="invalid_date") from exc
+        return ""
+
+
+def normalize_list(value: Any, field: str, location: str) -> list[str]:
+    """Normalize a list-of-strings front matter field."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = [item.strip() for item in LIST_SPLIT_PATTERN.split(value) if item.strip()]
+    if not isinstance(value, list):
+        raise ManifestError(
+            f"{location}: field '{field}' must be a list of strings",
+            code="invalid_field_type",
+        )
+    result: list[str] = []
+    for item in value:
+        if not isinstance(item, str):
+            raise ManifestError(
+                f"{location}: field '{field}' items must be strings",
+                code="invalid_field_type",
+            )
+        cleaned = item.strip()
+        if cleaned and cleaned not in result:
+            result.append(cleaned)
+    return result
+
+
+def validate_required_fields(meta: dict[str, Any], schema: dict[str, Any], location: str) -> None:
+    """Fail fast when any required front matter field is missing or empty."""
+    missing: list[str] = []
+    for field in schema.get("required_fields", []):
+        value = meta.get(field)
+        if value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, list) and not value):
+            missing.append(field)
+    if missing:
+        raise MissingFieldError(
+            f"{location}: missing required front matter field(s): {', '.join(missing)}",
+            code="missing_field",
+        )
+
+
+def validate_slug(slug: Any, schema: dict[str, Any], location: str) -> str:
+    """Validate slug against the schema's pattern and max length."""
+    rules = schema.get("field_rules", {}).get("slug", {})
+    if not isinstance(slug, str) or not slug.strip():
+        raise MissingFieldError(f"{location}: empty slug", code="missing_field")
+    text = slug.strip()
+    max_length = rules.get("max_length", 72)
+    pattern = rules.get("pattern", SLUG_PATTERN.pattern)
+    if (max_length and len(text) > max_length) or not re.fullmatch(pattern, text):
+        raise ManifestError(
+            f"{location}: invalid slug {text!r} (must match {pattern}, max {max_length} chars)",
+            code="invalid_slug",
+        )
+    return text
+
+
+def infer_legacy_category(title: str, channel: str) -> str:
+    """Assign a coarse editorial category from the legacy title and channel."""
+    haystack = title.lower()
+    if any(word in haystack for word in ("导师", "回血", "带赚", "包赔")):
+        return "mentor-programs"
+    if any(word in haystack for word in ("下载", "官网", "平台", "软件", "app", "正规", "登录")):
+        return "platforms"
+    if any(word in haystack for word in ("走势", "规律", "公式", "计算", "技巧", "倍投", "开奖", "预测")):
+        return "analysis"
+    if channel == "douyin":
+        return "social-douyin"
+    if channel == "baidu":
+        return "social-baidu"
+    return "general"
+
+
+def infer_legacy_region(source: str) -> str:
+    """Extract a geographic region from a legacy `<name><suffix>` source label."""
+    if not source or source in ("unknown", "头条彩票", "36氪民生"):
+        return ""
+    if "财经" in source:
+        match = REGION_SUFFIX_PATTERN.match(source)
+        if match:
+            return match.group(1)
+        return ""
+    return ""
+
+
+def infer_legacy_keywords(title: str) -> list[str]:
+    """Extract normalized keyword hits present in a legacy title."""
+    haystack = title.lower()
+    return [kw for kw in LEGACY_KEYWORDS if kw.lower() in haystack]
