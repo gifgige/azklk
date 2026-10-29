@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "front_matter_delimiter": "---",
+  "encoding": "utf-8",
+  "required_fields": ["title", "slug", "published_at"],
+  "optional_fields": ["source", "channel", "region", "category", "keywords", "tags", "canonical_url", "description"],
+  "field_rules": {
+    "title": {"type": "string", "min_length": 1},
+    "slug": {"type": "string", "pattern": "^[a-z0-9\\u4e00-\\u9fff]+(?:-[a-z0-9\\u4e00-\\u9fff]+)*$", "max_length": 72},
+    "published_at": {"type": "date", "formats": ["%Y-%m-%d", "%Y-%m-%dT%H:%M:%S"]},
+    "source": {"type": "string"},
+    "channel": {"type": "string"},
+    "region": {"type": "string"},
+    "category": {"type": "string"},
+    "keywords": {"type": "list", "item_type": "string"},
+    "tags": {"type": "list", "item_type": "string"},
+    "canonical_url": {"type": "string"},
+    "description": {"type": "string"}
+  },
+  "index_fields": {
+    "category": "categories",
+    "region": "regions",
+    "channel": "channels",
+    "keywords": "keywords"
+  },
+  "exclude_patterns": [
+    "README.md",
+    "CHANGELOG.md",
+    "docs/**/*.md",
+    "content/**/*.md"
+  ],
+  "defaults": {
+    "category": "uncategorized",
+    "region": "unknown",
+    "channel": "general"
+  },
+  "accept_legacy_filenames": true,
+  "fail_on_duplicate_slug": true,
+  "fail_on_invalid_date": true,
+  "notes": "Front matter contract for content manifest generation. Required fields must be present and non-empty; published_at must be a real calendar date. Legacy root filenames without front matter are synthesized into records when accept_legacy_filenames is true."
+}
