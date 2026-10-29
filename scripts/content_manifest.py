@@ -126,3 +126,126 @@ class ManifestError(Exception):
         if exit_code is not None:
             self.exit_code = exit_code
 
+
+class MissingFieldError(ManifestError):
+    """A required front matter field is absent or empty."""
+
+    exit_code = EXIT_MISSING_FIELD
+
+
+class InvalidDateError(ManifestError):
+    """``published_at`` is not a valid calendar date."""
+
+    exit_code = EXIT_INVALID_DATE
+
+
+class DuplicateSlugError(ManifestError):
+    """Two documents resolve to the same slug."""
+
+    exit_code = EXIT_DUPLICATE_SLUG
+
+
+def load_schema(schema_path: Path | None) -> dict[str, Any]:
+    """Load and validate the front matter schema, merged with defaults."""
+    schema = copy.deepcopy(DEFAULT_SCHEMA)
+    if schema_path is None:
+        return schema
+    try:
+        raw = schema_path.read_text(encoding="utf-8")
+        data = json.loads(raw)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ManifestError(f"Cannot read schema {schema_path}: {exc}", code="schema_unreadable") from exc
+    if not isinstance(data, dict):
+        raise ManifestError(f"Schema must be a JSON object: {schema_path}", code="schema_invalid")
+    for key, value in data.items():
+        if key in ("field_rules", "index_fields", "defaults") and isinstance(value, dict):
+            if isinstance(schema.get(key), dict):
+                schema[key].update(value)
+                continue
+        schema[key] = value
+    required = schema.get("required_fields")
+    if not isinstance(required, list) or not all(isinstance(f, str) for f in required):
+        raise ManifestError("required_fields must be a list of strings", code="schema_invalid")
+    if not isinstance(schema.get("index_fields"), dict):
+        raise ManifestError("index_fields must be an object", code="schema_invalid")
+    if not isinstance(schema.get("defaults"), dict):
+        raise ManifestError("defaults must be an object", code="schema_invalid")
+    return schema
+
+
+def parse_scalar(value: str) -> Any:
+    """Parse a YAML scalar subset: quoted strings, inline lists, numbers, booleans."""
+    text = value.strip()
+    if text.startswith("[") and text.endswith("]"):
+        inner = text[1:-1].strip()
+        if not inner:
+            return []
+        return [parse_scalar(item) for item in LIST_SPLIT_PATTERN.split(inner) if item.strip()]
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        quote = text[0]
+        body = text[1:-1]
+        if quote == '"':
+            body = body.replace('\\"', '"').replace("\\\\", "\\").replace("\\n", "\n")
+        else:
+            body = body.replace("''", "'")
+        return body
+    if text.lower() in YAML_RESERVED:
+        return None
+    if re.fullmatch(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", text):
+        try:
+            return int(text) if re.fullmatch(r"[+-]?\d+", text) else float(text)
+        except ValueError:
+            return text
+    return text
+
+
+def split_front_matter(text: str, delimiter: str = "---") -> tuple[dict[str, Any], str]:
+    """Split YAML front matter (simple scalar/list subset) from the body."""
+    pattern = re.compile(
+        r"\A" + re.escape(delimiter) + r"[ \t]*\r?\n(.*?)\r?\n" + re.escape(delimiter) +
+        r"[ \t]*(?:\r?\n|\Z)",
+        re.S,
+    )
+    match = pattern.match(text)
+    if not match:
+        return {}, text
+    meta: dict[str, Any] = {}
+    for line in match.group(1).splitlines():
+        kv = YAML_KEY_PATTERN.match(line)
+        if not kv:
+            continue
+        meta[kv.group(1)] = parse_scalar(line[kv.end():])
+    return meta, text[match.end():]
+
+
+def slugify(text: str, max_length: int = 72) -> str:
+    """Build a lowercase, URL-safe slug preserving CJK ideographs."""
+    normalized = unicodedata.normalize("NFKC", text).strip().lower()
+    chars: list[str] = []
+    for ch in normalized:
+        if re.match(r"[a-z0-9]", ch) or "\u4e00" <= ch <= "\u9fff":
+            chars.append(ch)
+        else:
+            chars.append("-")
+    slug = re.sub(r"-{2,}", "-", "".join(chars)).strip("-")
+    if len(slug) > max_length:
+        slug = slug[:max_length].rstrip("-")
+    return slug
+
+
+def infer_channel(title: str, source: str) -> str:
+    """Infer a coarse editorial channel from legacy title/source keywords."""
+    haystack = f"{title} {source}".lower()
+    rules = (
+        ("douyin", ("抖音",)),
+        ("baidu", ("百度",)),
+        ("lottery-analysis", ("走势", "规律", "公式", "计算", "技巧", "开奖", "计划", "预测")),
+        ("platform-review", ("官网", "平台", "软件", "app", "下载", "正规", "下载安装")),
+        ("mentor-program", ("导师", "带赚", "回血", "包赔", "一对一", "单带")),
+    )
+    for channel, keywords in rules:
+        if any(keyword.lower() in haystack for keyword in keywords):
+            return channel
+    return "general"
+
+
