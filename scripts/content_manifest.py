@@ -384,3 +384,126 @@ def infer_legacy_keywords(title: str) -> list[str]:
     """Extract normalized keyword hits present in a legacy title."""
     haystack = title.lower()
     return [kw for kw in LEGACY_KEYWORDS if kw.lower() in haystack]
+
+
+def synthesize_legacy_meta(path: Path, schema: dict[str, Any]) -> dict[str, Any]:
+    """Create front matter metadata from a legacy root filename and body."""
+    if not schema.get("accept_legacy_filenames", False):
+        raise MissingFieldError(
+            f"{path.name}: missing YAML front matter",
+            code="missing_field",
+        )
+    parsed = parse_filename(path.name)
+    text = path.read_text(encoding=schema.get("encoding", "utf-8"), errors="replace")
+    match = TIMESTAMP_PATTERN.search(text)
+    if match:
+        year, month, day = match.group(1), match.group(2), match.group(3)
+        published_at = f"{year}-{month}-{day}"
+        if match.group(4):
+            published_at += f"T{match.group(4)}:{match.group(5)}:{match.group(6)}"
+    else:
+        year = parsed["year"] or "2026"
+        published_at = f"{year}-01-01"
+    title = parsed["title"] or parsed["raw_title"]
+    source = parsed["source"] or "unknown"
+    slug = slugify(parsed["raw_title"] or title)
+    channel = infer_channel(title, source)
+    return {
+        "title": title,
+        "source": source,
+        "channel": channel,
+        "published_at": published_at,
+        "slug": slug,
+        "tags": [],
+        "keywords": infer_legacy_keywords(title),
+        "category": infer_legacy_category(title, channel),
+        "region": infer_legacy_region(source),
+        "canonical_url": "",
+    }
+
+
+def build_entry(
+    path: Path,
+    root: Path,
+    meta: dict[str, Any],
+    schema: dict[str, Any],
+    *,
+    synthesized: bool = False,
+) -> dict[str, Any]:
+    """Validate one document's metadata and build its manifest entry."""
+    location = str(path.relative_to(root)).replace("\\", "/") if path.is_relative_to(root) else path.name
+    validate_required_fields(meta, schema, location)
+    slug = validate_slug(meta.get("slug"), schema, location)
+    published_at = validate_date(meta.get("published_at"), schema, location)
+    title = str(meta.get("title", "")).strip()
+    defaults = schema.get("defaults", {})
+    category = str(meta.get("category") or defaults.get("category", "uncategorized")).strip()
+    region = str(meta.get("region") or defaults.get("region", "unknown")).strip()
+    channel = str(meta.get("channel") or defaults.get("channel", "general")).strip()
+    keywords = normalize_list(meta.get("keywords"), "keywords", location)
+    tags = normalize_list(meta.get("tags"), "tags", location)
+    return {
+        "slug": slug,
+        "title": title,
+        "path": location,
+        "category": category,
+        "region": region,
+        "channel": channel,
+        "published_at": published_at,
+        "source": str(meta.get("source") or "").strip(),
+        "keywords": keywords,
+        "tags": tags,
+        "canonical_url": str(meta.get("canonical_url") or "").strip(),
+        "synthesized_front_matter": synthesized,
+    }
+
+
+def build_indexes(entries: list[dict[str, Any]], schema: dict[str, Any]) -> dict[str, dict[str, list[str]]]:
+    """Build sorted reverse indexes for categories, regions, channels, keywords."""
+    mapping = schema.get("index_fields", {
+        "category": "categories",
+        "region": "regions",
+        "channel": "channels",
+        "keywords": "keywords",
+    })
+    indexes: dict[str, dict[str, list[str]]] = {name: defaultdict(list) for name in mapping.values()}
+    for entry in sorted(entries, key=lambda e: (e["published_at"], e["slug"])):
+        slug = entry["slug"]
+        for field in ("category", "region", "channel"):
+            target = mapping.get(field)
+            if target:
+                indexes[target][entry[field]].append(slug)
+        target = mapping.get("keywords")
+        if target:
+            for keyword in entry["keywords"]:
+                indexes[target][keyword].append(slug)
+    return {name: dict(sorted(buckets.items())) for name, buckets in indexes.items()}
+
+
+def discover_files(
+    root: Path,
+    include_pattern: str = "*.md",
+    exclude_patterns: list[str] | None = None,
+) -> list[Path]:
+    """Return sorted Markdown files under root (or root itself if it is a file)."""
+    if root.is_file():
+        return [root]
+    if not root.is_dir():
+        raise ManifestError(f"Content root does not exist: {root}", code="root_missing")
+    excludes = exclude_patterns or []
+    candidates = sorted(p for p in root.rglob(include_pattern) if p.is_file())
+    if not excludes:
+        return candidates
+    return [
+        p for p in candidates
+        if not any(p.match(pattern) for pattern in excludes)
+    ]
+
+
+def generate_manifest(root: Path, schema: dict[str, Any]) -> dict[str, Any]:
+    """Scan root, validate front matter, and assemble the full manifest."""
+    encoding = schema.get("encoding", "utf-8")
+    delimiter = schema.get("front_matter_delimiter", "---")
+    files = discover_files(root, exclude_patterns=schema.get("exclude_patterns", []))
+    entries: list[dict[str, Any]] = []
+    seen_slugs: dict[str, str] = {}
