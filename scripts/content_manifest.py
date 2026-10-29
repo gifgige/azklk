@@ -507,3 +507,135 @@ def generate_manifest(root: Path, schema: dict[str, Any]) -> dict[str, Any]:
     files = discover_files(root, exclude_patterns=schema.get("exclude_patterns", []))
     entries: list[dict[str, Any]] = []
     seen_slugs: dict[str, str] = {}
+
+    for path in files:
+        try:
+            text = path.read_text(encoding=encoding)
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ManifestError(f"Cannot read {path}: {exc}", code="read_error") from exc
+        meta, _ = split_front_matter(text, delimiter)
+        synthesized = not meta
+        if synthesized:
+            meta = synthesize_legacy_meta(path, schema)
+        entry = build_entry(path, root, meta, schema, synthesized=synthesized)
+        if schema.get("fail_on_duplicate_slug", True):
+            first = seen_slugs.get(entry["slug"])
+            if first is not None:
+                raise DuplicateSlugError(
+                    f"duplicate slug {entry['slug']!r}: {first} and {entry['path']}",
+                    code="duplicate_slug",
+                )
+        seen_slugs.setdefault(entry["slug"], entry["path"])
+        entries.append(entry)
+
+    entries.sort(key=lambda e: (e["published_at"], e["slug"]))
+    indexes = build_indexes(entries, schema)
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "schema_version": schema.get("version", 1),
+        "root": str(root.resolve()),
+        "summary": {
+            "document_count": len(entries),
+            "category_count": len(indexes.get("categories", {})),
+            "region_count": len(indexes.get("regions", {})),
+            "channel_count": len(indexes.get("channels", {})),
+            "keyword_count": len(indexes.get("keywords", {})),
+            "synthesized_front_matter_count": sum(1 for e in entries if e["synthesized_front_matter"]),
+        },
+        "indexes": indexes,
+        "entries": entries,
+    }
+
+
+def render_sitemap(manifest: dict[str, Any]) -> str:
+    """Render a deterministic sitemap Markdown document from the manifest."""
+    summary = manifest["summary"]
+    indexes = manifest["indexes"]
+    entries = manifest["entries"]
+    lines = [
+        "# Content Sitemap",
+        "",
+        f"Generated at: `{manifest['generated_at']}`",
+        "",
+        "## Summary",
+        "",
+        "| Metric | Value |",
+        "| --- | ---: |",
+    ]
+    for key, value in summary.items():
+        lines.append(f"| {key} | {value} |")
+
+    lines += ["", "## Documents by Category", ""]
+    by_category: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for entry in entries:
+        by_category[entry["category"]].append(entry)
+    for category in sorted(by_category):
+        lines.append(f"### {category}")
+        lines.append("")
+        lines.append("| Title | Slug | Region | Channel | Published |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        for entry in by_category[category]:
+            title = entry["title"].replace("|", "\\|")
+            lines.append(
+                f"| {title} | `{entry['slug']}` | {entry['region']} | "
+                f"{entry['channel']} | {entry['published_at']} |"
+            )
+        lines.append("")
+
+    facet_titles = (
+        ("categories", "Categories"),
+        ("regions", "Regions"),
+        ("channels", "Channels"),
+        ("keywords", "Keywords"),
+    )
+    for key, heading in facet_titles:
+        buckets = indexes.get(key, {})
+        lines += [f"## {heading}", "", "| Value | Documents |", "| --- | ---: |"]
+        if buckets:
+            for name, slugs in buckets.items():
+                value = name.replace("|", "\\|") or "(empty)"
+                lines.append(f"| {value} | {len(slugs)} |")
+        else:
+            lines.append("| (none) | 0 |")
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path("content"),
+                        help="Directory containing Markdown files (or a single file)")
+    parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA_PATH,
+                        help="Path to front matter schema JSON")
+    parser.add_argument("--index-out", type=Path, default=Path("docs/generated/index.json"),
+                        help="Output path for the JSON index")
+    parser.add_argument("--sitemap-out", type=Path, default=Path("docs/generated/sitemap.md"),
+                        help="Output path for the Markdown sitemap")
+    args = parser.parse_args(argv)
+
+    try:
+        schema = load_schema(args.schema)
+        manifest = generate_manifest(args.root, schema)
+        sitemap = render_sitemap(manifest)
+        for out in (args.index_out, args.sitemap_out):
+            out.parent.mkdir(parents=True, exist_ok=True)
+        args.index_out.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        args.sitemap_out.write_text(sitemap, encoding="utf-8")
+    except ManifestError as exc:
+        label = exc.code or "manifest error"
+        print(f"manifest error [{label}]: {exc}", file=sys.stderr)
+        return exc.exit_code
+    except (OSError, ValueError) as exc:
+        print(f"manifest error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    print(f"Indexed {manifest['summary']['document_count']} documents -> "
+          f"{args.index_out}, {args.sitemap_out}")
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
