@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "encoding": "utf-8",
+  "allow_bom": false,
+  "allow_crlf": false,
+  "allow_obfuscated_characters": false,
+  "max_file_bytes": 262144,
+  "max_title_chars": 80,
+  "include_pattern": "*.md",
+  "require_front_matter": true,
+  "required_front_matter": ["title", "date", "tags"],
+  "title_sources": ["front_matter", "heading", "filename"],
+  "duplicate_title_scope": "primary",
+  "allowed_tags": [
+    "财经", "文摘", "观察", "简报", "攻略", "公告", "榜单", "科普", "快讯", "评论",
+    "深度", "测试", "finance", "guide", "analysis", "news", "draft"
+  ],
+  "date_format": "%Y-%m-%d",
+  "check_inline_date": false,
+  "allow_future_dates": false,
+  "link": {
+    "allowed_schemes": ["http", "https", "mailto"],
+    "allowed_hosts": ["example.com", "i.postimg.cc", "postimg.cc"],
+    "require_local_targets": true,
+    "allow_relative_links": true,
+    "check_obfuscated_hosts": true
+  },
+  "profiles": {
+    "strict": {
+      "description": "Validation profile for normalized content/ artifacts."
+    },
+    "legacy": {
+      "description": "Validation profile for the frozen root-level promotional corpus.",
+      "require_front_matter": false,
+      "required_front_matter": [],
+      "allow_crlf": true,
+      "allow_obfuscated_characters": true,
+      "max_title_chars": 120,
+      "title_sources": ["filename", "heading"],
+      "check_inline_date": true,
+      "link": {
+        "allowed_hosts": null,
+        "require_local_targets": false,
+        "check_obfuscated_hosts": false
+      }
+    }
+  }
+}
