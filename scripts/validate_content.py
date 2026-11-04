@@ -173,3 +173,107 @@ def load_config(config_path: Path | None, profile: str = "strict") -> dict[str, 
     return merged
 
 
+def normalize_obfuscated(text: str) -> str:
+    """Fold combining marks and zero-width characters into plain text."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    cleaned = "".join(ch for ch in decomposed if ch not in OBFUSCATION_CHARS)
+    folded = unicodedata.normalize("NFKC", cleaned)
+    return "".join(ch for ch in folded if ch not in OBFUSCATION_CHARS)
+
+
+def has_obfuscation(text: str) -> bool:
+    """Return True when text carries zero-width or combining obfuscation marks."""
+    return normalize_obfuscated(text) != unicodedata.normalize("NFKC", text)
+
+
+def parse_filename(name: str) -> str:
+    """Extract the title portion of a conventional ``<title>--<source>.md`` name."""
+    stem = name[:-3] if name.endswith(".md") else name
+    title, _ = stem.rsplit("--", 1) if "--" in stem else (stem, "")
+    return title.strip()
+
+
+def line_of(text: str, index: int) -> int:
+    """Convert a 0-based string offset into a 1-based line number."""
+    return text.count("\n", 0, index) + 1
+
+
+def decode_content(raw: bytes, encoding: str) -> tuple[str, list[tuple[str, int, str]]]:
+    """Decode raw bytes and return (text, encoding anomalies)."""
+    anomalies: list[tuple[str, int, str]] = []
+    if raw.startswith(b"\xef\xbb\xbf"):
+        anomalies.append(("E_UTF8_BOM", 1, "File starts with a UTF-8 BOM"))
+    if b"\r\n" in raw:
+        crlf_pos = raw.find(b"\r\n")
+        anomalies.append((
+            "E_LINE_ENDINGS",
+            raw.count(b"\n", 0, crlf_pos) + 1,
+            "File uses CRLF line endings",
+        ))
+    try:
+        text = raw.decode(encoding)
+    except UnicodeDecodeError as exc:
+        anomalies.append((
+            "E_ENCODING_DECODE",
+            line_of(raw[:exc.start].decode(encoding, errors="replace"), 0),
+            f"Cannot decode as {encoding}: {exc.reason} at byte {exc.start}",
+        ))
+        text = raw.decode(encoding, errors="replace")
+    if "\x00" in text:
+        anomalies.append((
+            "E_ENCODING_NUL",
+            line_of(text, text.find("\x00")),
+            "File contains NUL byte",
+        ))
+    if "\ufffd" in text:
+        anomalies.append((
+            "E_REPLACEMENT_CHAR",
+            line_of(text, text.find("\ufffd")),
+            "Decoded text contains U+FFFD replacement character",
+        ))
+    return text, anomalies
+
+
+def parse_front_matter(text: str) -> tuple[dict[str, Any], dict[str, int], int]:
+    """Parse a restricted YAML front matter subset.
+
+    Returns ``(metadata, field_lines, body_start_line)``. ``body_start_line``
+    is the 1-based line where the Markdown body begins.
+    """
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != FRONTMATTER_DELIM:
+        raise FrontMatterError(1, "missing_delimiter", "Front matter must start with '---' on line 1")
+    end = None
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == FRONTMATTER_DELIM:
+            end = idx
+            break
+    if end is None:
+        raise FrontMatterError(len(lines), "unclosed_delimiter", "Front matter is missing a closing '---' delimiter")
+    if end == 1:
+        raise FrontMatterError(2, "empty_block", "Front matter block is empty")
+
+    metadata: dict[str, Any] = {}
+    field_lines: dict[str, int] = {}
+    tag_item_lines: dict[str, int] = {}
+    current_list_key: str | None = None
+    idx = 1
+    while idx < end:
+        raw_line = lines[idx]
+        line_no = idx + 1
+        if "\t" in raw_line:
+            raise FrontMatterError(line_no, "tab_indentation", "Tabs are not allowed in front matter")
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            idx += 1
+            continue
+        if stripped.startswith("- "):
+            if current_list_key is None:
+                raise FrontMatterError(line_no, "invalid_list", "List item without a parent key")
+            item = parse_scalar(stripped[2:].strip(), line_no)
+            if not isinstance(item, str):
+                raise FrontMatterError(line_no, "invalid_list", "List items must be plain strings")
+            metadata[current_list_key].append(item)
+            tag_item_lines[item] = line_no
+            idx += 1
+            continue
