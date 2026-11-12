@@ -27,3 +27,11 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
     return result
 
 
+def load_json_config(
+    config_path: Path | None,
+    defaults: dict[str, Any] | None = None,
+    *,
+    required: bool = False,
+    label: str = "config",
+) -> dict[str, Any]:
+    """Load a JSON object config merged over ``defaults``.
