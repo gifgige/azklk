@@ -150,3 +150,76 @@ class StagedWrites:
         self._retired: list[Path] = []
         self._committed = False
 
+    def __enter__(self) -> StagedWrites:
+        self._stage = _create_stage_dir(self.base, self.label)
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        if exc_type is not None and not self._committed:
+            self.rollback()
+        if self._stage is not None:
+            _cleanup_stage(self._stage)
+            self._stage = None
+
+    @property
+    def stage_dir(self) -> Path:
+        if self._stage is None:
+            raise AtomicWriteError("StagedWrites has not been entered", code="stage_inactive")
+        return self._stage
+
+    def add_bytes(
+        self,
+        data: bytes,
+        destination: Path,
+        *,
+        verify: bool = True,
+        expected_digest: str | None = None,
+    ) -> Path:
+        """Stage ``data`` for ``destination``; rejects unsafe destinations."""
+        destination = Path(destination)
+        if destination.is_absolute():
+            raise AtomicWriteError(
+                f"Staged destination must be relative to base {self.base}: {destination}",
+                code="unsafe_destination",
+                hint="pass a path inside the configured output base",
+            )
+        try:
+            resolved = (self.base / destination).resolve()
+            resolved.relative_to(self.base.resolve())
+        except ValueError as exc:
+            raise AtomicWriteError(
+                f"Destination escapes staging base: {destination}",
+                code="unsafe_destination",
+                hint="avoid '..' segments in output paths",
+            ) from exc
+        if self._stage is None:
+            raise AtomicWriteError("StagedWrites has not been entered", code="stage_inactive")
+        # Keep every staged file in a flat, collision-free slot inside _stage.
+        slot = self.stage_dir / f"{len(self._items):06d}.tmp"
+        try:
+            slot.write_bytes(data)
+            if verify and slot.stat().st_size != len(data):
+                raise AtomicWriteError(
+                    f"Staged content size mismatch for {destination}",
+                    code="verification_failed",
+                    hint="check available disk space and retry",
+                )
+            if expected_digest is not None:
+                import hashlib
+
+                actual = hashlib.sha256(slot.read_bytes()).hexdigest()
+                if actual != expected_digest:
+                    raise AtomicWriteError(
+                        f"Staged content digest mismatch for {destination}",
+                        code="verification_failed",
+                        hint="re-render the output and retry",
+                    )
+        except OSError as exc:
+            cls = PermissionDeniedError if isinstance(exc, PermissionError) else AtomicWriteError
+            raise cls(
+                f"Cannot stage {destination}: {exc}",
+                hint=format_error_hint(exc, slot),
+            ) from exc
+        self._items.append((slot, self.base / destination, data if verify else None, False))
+        return self.base / destination
+
