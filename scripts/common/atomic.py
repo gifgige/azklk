@@ -298,3 +298,82 @@ class StagedWrites:
         self._committed = True
         return promoted
 
+    def rollback(self) -> None:
+        """Restore destinations promoted by this transaction."""
+        for destination, backup, _ in reversed(self._backups):
+            try:
+                if backup is not None and backup.is_file():
+                    os.replace(backup, destination)
+                elif destination.exists():
+                    destination.unlink()
+            except OSError:
+                # Best effort rollback; never mask the original exception.
+                pass
+        self._backups.clear()
+
+
+def atomic_replace_tree(
+    source_tree: Path,
+    destination_tree: Path,
+    *,
+    label: str = "tree",
+) -> None:
+    """Replace ``destination_tree`` with ``source_tree`` via a sibling staging dir.
+
+    The source tree is copied to a temporary sibling of ``destination_tree``,
+    renamed over any existing destination (moved aside first when it is a
+    directory), and the old tree is removed only after the rename succeeds.
+    """
+    source_tree = Path(source_tree)
+    destination_tree = Path(destination_tree)
+    if not source_tree.is_dir():
+        raise AtomicWriteError(
+            f"Source tree does not exist: {source_tree}",
+            code="source_missing",
+            hint="stage the entire output tree before replacement",
+        )
+    try:
+        destination_tree.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        cls = PermissionDeniedError if isinstance(exc, PermissionError) else AtomicWriteError
+        raise cls(
+            f"Cannot create parent of {destination_tree}: {exc}",
+            hint=format_error_hint(exc, destination_tree.parent),
+        ) from exc
+    stage = _create_stage_dir(destination_tree.parent, label)
+    retired = destination_tree.parent / f".{label}.old-{os.getpid()}-{uuid.uuid4().hex[:10]}"
+    promoted = False
+    try:
+        staged_content = stage / "content"
+        shutil.copytree(source_tree, staged_content)
+        if destination_tree.exists():
+            try:
+                os.replace(destination_tree, retired)
+            except OSError as exc:
+                cls = PermissionDeniedError if isinstance(exc, PermissionError) else AtomicWriteError
+                raise cls(
+                    f"Cannot move existing tree {destination_tree}: {exc}",
+                    hint=format_error_hint(exc, destination_tree),
+                ) from exc
+        try:
+            os.replace(staged_content, destination_tree)
+            promoted = True
+        except OSError as exc:
+            cls = PermissionDeniedError if isinstance(exc, PermissionError) else AtomicWriteError
+            raise cls(
+                f"Cannot promote staged tree {destination_tree}: {exc}",
+                hint=format_error_hint(exc, destination_tree),
+            ) from exc
+    finally:
+        _cleanup_stage(stage)
+        if promoted and retired.exists():
+            shutil.rmtree(retired, ignore_errors=True)
+        elif not promoted and retired.exists():
+            # Restore the original tree so callers never see a missing directory.
+            try:
+                if not destination_tree.exists():
+                    os.replace(retired, destination_tree)
+                else:
+                    shutil.rmtree(retired, ignore_errors=True)
+            except OSError:
+                pass
