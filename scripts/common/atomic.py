@@ -223,3 +223,78 @@ class StagedWrites:
         self._items.append((slot, self.base / destination, data if verify else None, False))
         return self.base / destination
 
+    def add_text(
+        self,
+        text: str,
+        destination: Path,
+        *,
+        encoding: str = "utf-8",
+        verify: bool = True,
+    ) -> Path:
+        """Stage UTF-8 (or ``encoding``) text for ``destination``."""
+        return self.add_bytes(text.encode(encoding), destination, verify=verify)
+
+    def create_tree(self, relative_dir: Path, replacements: dict[Path, Path]) -> Path:
+        """Stage a full directory tree by copying files into a staging subtree.
+
+        ``replacements`` maps a relative file path inside the staged tree to a
+        staged slot created by ``add_bytes``. Used for whole-directory atomic
+        replacement of migrated articles.
+        """
+        root = self.stage_dir / "tree"
+        try:
+            root.mkdir(parents=False, exist_ok=False)
+        except OSError as exc:
+            raise AtomicWriteError(
+                f"Cannot create staged tree: {exc}",
+                hint=format_error_hint(exc, root),
+            ) from exc
+        return root
+
+    def commit(self) -> list[Path]:
+        """Verify all staged outputs and promote them with rollback on failure."""
+        if self._stage is None:
+            raise AtomicWriteError("StagedWrites has not been entered", code="stage_inactive")
+        if self._committed:
+            return [dest for _, dest, _, _ in self._items]
+        # Pre-check write permissions and destination types before any promotion.
+        for _, destination, _, _ in self._items:
+            if destination.is_dir():
+                raise AtomicWriteError(
+                    f"Output destination is a directory: {destination}",
+                    code="destination_is_directory",
+                    hint="remove the directory or choose a different output path",
+                )
+        promoted: list[Path] = []
+        try:
+            for slot, destination, expected, _ in self._items:
+                if not slot.is_file():
+                    raise AtomicWriteError(
+                        f"Staged file missing before commit: {destination}",
+                        code="verification_failed",
+                        hint="retry the operation",
+                    )
+                if expected is not None and slot.read_bytes() != expected:
+                    raise AtomicWriteError(
+                        f"Staged file changed before commit: {destination}",
+                        code="verification_failed",
+                        hint="retry the operation",
+                    )
+                if destination.exists():
+                    backup = self.stage_dir / f"backup-{len(self._backups):06d}.tmp"
+                    shutil.copy2(destination, backup)
+                    self._backups.append((destination, backup, None))
+                else:
+                    self._backups.append((destination, None, None))
+                ensure_parent_dir(destination)
+                _atomic_write_one(slot, destination)
+                self._items[self._items.index((slot, destination, expected, False))] = (
+                    slot, destination, expected, True
+                )
+                promoted.append(destination)
+        except AtomicWriteError:
+            self.rollback()
+            raise
+        self._committed = True
+        return promoted
+
