@@ -8,3 +8,17 @@ from pathlib import Path
 
 class ToolError(Exception):
     """Base class for recoverable corpus-tool errors.
+
+    Subclasses may set ``exit_code`` and ``code`` to expose a stable machine
+    readable label and a scriptable process status.
+    """
+
+    code: str = "tool_error"
+    exit_code: int = 1
+
+    def __init__(self, message: str, *, code: str | None = None, hint: str | None = None):
+        super().__init__(message)
+        if code is not None:
+            self.code = code
+        self.hint = hint
+
