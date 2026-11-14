@@ -22,3 +22,9 @@ class ToolError(Exception):
             self.code = code
         self.hint = hint
 
+    def format(self, *, verbose: bool = False) -> str:
+        """Render a single-line diagnostic with an actionable fix hint."""
+        suffix = f" | Fix: {self.hint}" if self.hint else ""
+        return f"{self.code}: {self}{suffix}"
+
+
