@@ -21,3 +21,16 @@ class LogLevel:
 class Logger:
     """Small dependency-free logger with level filtering and structured hints."""
 
+    def __init__(self, name: str, level: int = LogLevel.INFO, *, stream=None):
+        self.name = name
+        self.level = level
+        self.stream = stream if stream is not None else sys.stderr
+
+    def log(self, level: int, message: str, *, hint: str | None = None) -> None:
+        if level < self.level:
+            return
+        label = LogLevel.NAMES.get(level, "INFO")
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        suffix = f" | Fix: {hint}" if hint else ""
+        self.stream.write(f"[{stamp}] {label} {self.name}: {message}{suffix}\n")
+        self.stream.flush()
