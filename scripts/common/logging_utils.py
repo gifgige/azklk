@@ -34,3 +34,13 @@ class Logger:
         suffix = f" | Fix: {hint}" if hint else ""
         self.stream.write(f"[{stamp}] {label} {self.name}: {message}{suffix}\n")
         self.stream.flush()
+
+    def debug(self, message: str) -> None:
+        self.log(LogLevel.DEBUG, message)
+
+    def info(self, message: str) -> None:
+        self.log(LogLevel.INFO, message)
+
+    def warning(self, message: str, *, hint: str | None = None) -> None:
+        self.log(LogLevel.WARNING, message, hint=hint)
+
