@@ -44,3 +44,16 @@ class Logger:
     def warning(self, message: str, *, hint: str | None = None) -> None:
         self.log(LogLevel.WARNING, message, hint=hint)
 
+    def error(self, message: str, *, hint: str | None = None) -> None:
+        self.log(LogLevel.ERROR, message, hint=hint)
+
+    def exception(self, exc: BaseException) -> None:
+        if isinstance(exc, ToolError):
+            self.log(LogLevel.ERROR, exc.format(verbose=True), hint=exc.hint)
+        else:
+            self.log(LogLevel.ERROR, f"{type(exc).__name__}: {exc}")
+
+
+def get_logger(name: str, level: int = LogLevel.INFO, *, stream=None) -> Logger:
+    """Return a configured logger for a script or module."""
+    return Logger(name, level=level, stream=stream)
