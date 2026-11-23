@@ -37,3 +37,49 @@ DEFAULT_CHANNEL = "general"
 
 class ParseError(ToolError):
     """A parsing or normalization step failed."""
+
+    code = "parse_error"
+
+
+def parse_scalar(value: str) -> Any:
+    """Parse a YAML scalar subset: quoted strings, inline lists, numbers, booleans."""
+    text = value.strip()
+    if text.startswith("[") and text.endswith("]"):
+        inner = text[1:-1].strip()
+        if not inner:
+            return []
+        return [parse_scalar(item) for item in LIST_SPLIT_PATTERN.split(inner) if item.strip()]
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        quote = text[0]
+        body = text[1:-1]
+        if quote == '"':
+            body = body.replace('\\"', '"').replace("\\\\", "\\").replace("\\n", "\n")
+        else:
+            body = body.replace("''", "'")
+        return body
+    if text.lower() in YAML_RESERVED:
+        return None
+    if re.fullmatch(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", text):
+        try:
+            return int(text) if re.fullmatch(r"[+-]?\d+", text) else float(text)
+        except ValueError:
+            return text
+    return text
+
+
+def yaml_scalar(value: str) -> str:
+    """Quote a YAML string when it could be misinterpreted by a parser."""
+    text = str(value)
+    needs_quotes = (
+        not text
+        or text != text.strip()
+        or text.lower() in YAML_RESERVED
+        or bool(re.match(r"^[-?:,\[\]{}#&*!|>'\"%@`]", text))
+        or ": " in text
+        or " #" in text
+        or any(ch in text for ch in ("\r", "\n", '"', "'"))
+        or bool(re.match(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$", text))
+    )
+    if needs_quotes:
+        return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+    return text
