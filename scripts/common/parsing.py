@@ -83,3 +83,29 @@ def yaml_scalar(value: str) -> str:
     if needs_quotes:
         return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
     return text
+
+
+def split_front_matter(
+    text: str,
+    delimiter: str = "---",
+    *,
+    scalar_parser=parse_scalar,
+) -> tuple[dict[str, Any], str]:
+    """Split YAML front matter (simple scalar/list subset) from the body."""
+    pattern = re.compile(
+        r"\A" + re.escape(delimiter) + r"[ \t]*\r?\n(.*?)\r?\n" + re.escape(delimiter) +
+        r"[ \t]*(?:\r?\n|\Z)",
+        re.S,
+    )
+    match = pattern.match(text)
+    if not match:
+        return {}, text
+    meta: dict[str, Any] = {}
+    for line in match.group(1).splitlines():
+        kv = YAML_KEY_PATTERN.match(line)
+        if not kv:
+            continue
+        meta[kv.group(1)] = scalar_parser(line[kv.end():])
+    return meta, text[match.end():]
+
+
