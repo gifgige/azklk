@@ -109,3 +109,47 @@ def split_front_matter(
     return meta, text[match.end():]
 
 
+def slugify(text: str, max_length: int = SLUG_MAX_LENGTH, *, strict: bool = False) -> str:
+    """Build a lowercase, URL-safe slug preserving CJK ideographs."""
+    normalized = unicodedata.normalize("NFKC", text).strip().lower()
+    chars: list[str] = []
+    for ch in normalized:
+        if re.match(r"[a-z0-9]", ch) or "\u4e00" <= ch <= "\u9fff":
+            chars.append(ch)
+        else:
+            chars.append("-")
+    slug = re.sub(r"-{2,}", "-", "".join(chars)).strip("-")
+    if len(slug) > max_length:
+        slug = slug[:max_length].rstrip("-")
+    if not slug and strict:
+        raise ParseError("Cannot derive a non-empty slug from title", code="empty_slug")
+    return slug
+
+
+def infer_channel(title: str, source: str) -> str:
+    """Pick a coarse editorial channel from title/source keywords."""
+    haystack = f"{title} {source}".lower()
+    for channel, keywords in CHANNEL_KEYWORDS:
+        if any(keyword.lower() in haystack for keyword in keywords):
+            return channel
+    return DEFAULT_CHANNEL
+
+
+def parse_filename(name: str) -> dict[str, str]:
+    """Split ``<year> <prefix><title>--<source>.md`` into components."""
+    stem = name[:-3] if name.lower().endswith(".md") else name
+    if "--" in stem:
+        title_part, source = stem.rsplit("--", 1)
+    else:
+        title_part, source = stem, ""
+    match = YEAR_FILENAME_PATTERN.match(title_part.strip())
+    year = match.group("year") if match else ""
+    title = match.group("rest").strip() if match else title_part.strip()
+    return {
+        "year": year,
+        "title": title,
+        "source": source.strip(),
+        "raw_title": title_part.strip(),
+    }
+
+
