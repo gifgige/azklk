@@ -153,3 +153,43 @@ def parse_filename(name: str) -> dict[str, str]:
     }
 
 
+def parse_date(value: Any, formats: tuple[str, ...] = DATE_FORMATS) -> str:
+    """Validate ``published_at`` and return a normalized ISO date (``YYYY-MM-DD``)."""
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if not isinstance(value, str):
+        raise ParseError(
+            f"invalid published_at: expected date string, got {type(value).__name__}",
+            code="invalid_date",
+        )
+    text = value.strip()
+    if not text:
+        raise ParseError("empty published_at", code="invalid_date")
+    for fmt in formats:
+        try:
+            return datetime.strptime(text, fmt).date().isoformat()
+        except ValueError:
+            continue
+    raise ParseError(
+        f"invalid published_at: {text!r} (expected one of {', '.join(formats)})",
+        code="invalid_date",
+    )
+
+
+def parse_published_at(text: str, filename_year: str, fallback_year: str) -> tuple[str, str | None]:
+    """Return ``(published_at, error_reason)`` from body timestamp or filename year."""
+    match = TIMESTAMP_PATTERN.search(text)
+    if match:
+        year, month, day = match.group(1), match.group(2), match.group(3)
+        if not (1 <= int(month) <= 12 and 1 <= int(day) <= 31):
+            return "", "invalid_timestamp"
+        parsed = f"{year}-{month}-{day}"
+        if match.group(4):
+            return f"{parsed}T{match.group(4)}:{match.group(5)}:{match.group(6)}", None
+        return parsed, None
+    year = filename_year or fallback_year
+    if not year.isdigit():
+        return "", "missing_published_at"
+    return f"{year}-01-01", "inferred_from_filename"
