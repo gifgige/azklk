@@ -842,7 +842,13 @@ def compute_exit_code(report: dict[str, Any], errors: list[ValidationError], mod
         return EXIT_CONFIG
     if mode == "boolean":
         return EXIT_SCHEMA if report["status"] == "fail" else EXIT_OK
-    codes = [ERROR_CATEGORIES.get(e.code, EXIT_SCHEMA) for e in report["errors"]]
+    codes = [
+        ERROR_CATEGORIES.get(
+            entry.get("code") if isinstance(entry, dict) else entry.code,
+            EXIT_SCHEMA,
+        )
+        for entry in report["errors"]
+    ]
     return max(codes) if codes else EXIT_OK
 
 
