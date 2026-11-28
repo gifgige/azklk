@@ -77,3 +77,21 @@ tags: [news]
 
 不同正文，相同标题。
 """
+
+
+def fixture_path(*parts: str) -> Path:
+    """Return an absolute path inside ``tests/fixtures``."""
+    return FIXTURES.joinpath(*parts)
+
+
+def write_fixture(directory: Path, files: dict[str, str | bytes]) -> Path:
+    """Materialize a scenario directory with deterministic UTF-8 or raw bytes."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        target = directory / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            target.write_bytes(content)
+        else:
+            target.write_text(content, encoding="utf-8", newline="\n")
+    return directory
