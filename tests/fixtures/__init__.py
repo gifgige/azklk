@@ -17,3 +17,22 @@ title: 测试文章标题
 date: 2026-05-20
 tags: [finance, guide]
 ---
+
+# 测试文章标题
+
+正文内容，参考 https://example.com/docs/guide 。
+
+[本地附录](appendix.md)
+"""
+
+# Valid companion target for the relative link in VALID_DOC.
+APPENDIX_DOC = """---
+title: 本地附录
+date: 2026-05-20
+tags: [guide]
+---
+
+# 本地附录
+
+附录正文。
+"""
