@@ -36,3 +36,20 @@ tags: [guide]
 
 附录正文。
 """
+
+# Strict-valid manifest document (schema requires title, slug, published_at).
+MANIFEST_DOC = """---
+title: 清单样例文档
+slug: manifest-sample-doc
+published_at: 2026-05-20
+category: guide
+region: unknown
+channel: general
+keywords: [sample, docs]
+tags: [guide]
+---
+
+# 清单样例文档
+
+正文。
+"""
