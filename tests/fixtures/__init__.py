@@ -53,3 +53,27 @@ tags: [guide]
 
 正文。
 """
+
+# Manifest document with identical slug to MANIFEST_DOC (duplicate-slug case).
+MANIFEST_DUPLICATE_SLUG_DOC = """---
+title: 另一个标题不同的文档
+slug: manifest-sample-doc
+published_at: 2026-05-21
+---
+
+# 另一个标题不同的文档
+
+正文。
+"""
+
+# Manifest document with identical title to VALID_DOC (duplicate-title case).
+VALID_DOC_DUPLICATE_TITLE = """---
+title: 测试文章标题
+date: 2026-05-21
+tags: [news]
+---
+
+# 测试文章标题
+
+不同正文，相同标题。
+"""
