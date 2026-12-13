@@ -102,10 +102,7 @@ python -m unittest tests.test_inventory_content -v
 Unknown keys are ignored; invalid types or non-positive `max_file_bytes` cause a
 clear configuration error rather than a partial scan.
 
-- 500 files, 1,913,782 bytes, 33,000 lines
-- 500 files with CRLF line endings; 239 with obfuscated characters in domains
-- 13 distinct outbound URLs, each present in all 500 files
-- 0 duplicate titles, 0 duplicate whole-file body hashes
+### Verify the stable baseline
 
 See `docs/content-inventory.md` for the full analysis and `docs/architecture.md`
 for the directory contract.
