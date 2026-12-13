@@ -4,7 +4,16 @@ All notable changes to this repository are documented here. Dates follow the
 project's local date (`YYYY-MM-DD`). Releases follow semantic versioning:
 `vMAJOR.MINOR.PATCH`, with `v1.0.0` marking the first stable content baseline.
 
-## [Unreleased] - 2026-10-23
+## [Unreleased]
+
+Nothing pending.
+
+## [1.0.0] - 2026-12-20
+
+First stable content baseline (Milestone 8: documentation closeout and stable
+release). The 500 root-level legacy Markdown files are frozen verbatim; the
+inventory scanner, generated reports, archived legacy path mapping, and
+documentation are published as the reproducible baseline.
 
 ### Added
 
