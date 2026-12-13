@@ -54,7 +54,10 @@ Outputs:
 - `docs/generated/inventory.json` — full per-file dataset + aggregate metrics
 - `docs/generated/inventory-report.md` — human-readable summary
 
-Options:
+The scanner is read-only with respect to the corpus; it only writes the two
+generated reports.
+
+Options (all optional; shown with their defaults):
 
 ```bash
 python scripts/inventory_content.py \
