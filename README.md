@@ -99,7 +99,8 @@ python -m unittest tests.test_inventory_content -v
 | `encoding` | `"utf-8"` | Codec used to decode content |
 | `max_file_bytes` | `262144` | Threshold above which a file is flagged as oversized |
 
-### Baseline at a glance
+Unknown keys are ignored; invalid types or non-positive `max_file_bytes` cause a
+clear configuration error rather than a partial scan.
 
 - 500 files, 1,913,782 bytes, 33,000 lines
 - 500 files with CRLF line endings; 239 with obfuscated characters in domains
