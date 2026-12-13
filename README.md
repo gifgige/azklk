@@ -104,8 +104,8 @@ clear configuration error rather than a partial scan.
 
 ### Verify the stable baseline
 
-See `docs/content-inventory.md` for the full analysis and `docs/architecture.md`
-for the directory contract.
+After any change, confirm both that the tests pass and that the generated
+reports match the committed baseline:
 
 ## Directory Structure
 
