@@ -1,7 +1,8 @@
 # Changelog
 
 All notable changes to this repository are documented here. Dates follow the
-project's local date (`YYYY-MM-DD`).
+project's local date (`YYYY-MM-DD`). Releases follow semantic versioning:
+`vMAJOR.MINOR.PATCH`, with `v1.0.0` marking the first stable content baseline.
 
 ## [Unreleased] - 2026-10-23
 
