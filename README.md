@@ -67,6 +67,16 @@ python scripts/inventory_content.py \
   --md-out docs/generated/inventory-report.md
 ```
 
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--root` | `.` | Directory scanned non-recursively |
+| `--config` | `config/inventory.json` | JSON config file |
+| `--json-out` | `docs/generated/inventory.json` | Path for structured report |
+| `--md-out` | `docs/generated/inventory-report.md` | Path for Markdown report |
+
+Exit status is `0` on success and non-zero on invalid config, missing root, or
+unreadable/undecodable input files. Error messages are written to `stderr`.
+
 ### Run tests
 
 ```bash
