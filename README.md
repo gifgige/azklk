@@ -8,7 +8,40 @@ incrementally refactor them.
 > structural analysis. They are retained verbatim as baseline input; nothing in
 > this README endorses their claims or outbound links.
 
-## Current Usage
+## Requirements
+
+- Python 3.9+ (standard library only; no third-party dependencies)
+- `python` on `PATH` (or invoke `python3` explicitly on Unix-like systems)
+
+All commands below assume the repository root as the working directory. Paths
+are resolved relative to that root unless absolute paths are passed explicitly.
+
+## Directory Structure
+
+| Path | Purpose |
+| --- | --- |
+| `*.md` | Legacy root corpus (frozen baseline input; 500 files) |
+| `content/` | Destination for normalized/refactored content (empty in the stable baseline) |
+| `config/` | Scanner and pipeline configuration |
+| `config/inventory.json` | Glob, codec, and size-threshold settings |
+| `scripts/` | Inventory and transformation tools |
+| `scripts/inventory_content.py` | Read-only baseline scanner and report generator |
+| `docs/` | Design docs, findings, and release notes |
+| `docs/content-inventory.md` | Baseline findings and content contract |
+| `docs/architecture.md` | Target layout, data flow, and invariants |
+| `docs/legacy-path-map.md` | Archived mapping of legacy paths to baseline identity |
+| `docs/generated/` | Reproducible generated reports (derived output) |
+| `docs/generated/inventory.json` | Full per-file dataset and aggregate metrics |
+| `docs/generated/inventory-report.md` | Human-readable baseline summary |
+| `tests/` | Unit and CLI tests (`unittest`) |
+| `tests/test_inventory_content.py` | Scanner and CLI test suite |
+| `README.md` | Usage, workflows, troubleshooting, rollback |
+| `CHANGELOG.md` | Versioned release history |
+
+The `docs/generated/` directory is derived output: never hand-edit files in it.
+Regenerate them with the inventory command after any corpus or config change.
+
+## Commands
 
 ### Run the baseline inventory
 
