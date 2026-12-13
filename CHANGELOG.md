@@ -40,6 +40,8 @@ documentation are published as the reproducible baseline.
 
 ### Changed
 
+- Documentation consolidated into a single release baseline; the Unreleased
+  pre-1.0 notes are now versioned under `[1.0.0]`.
 - No legacy root Markdown files were modified; the corpus remains the frozen
   baseline input.
 
