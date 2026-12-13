@@ -83,6 +83,12 @@ unreadable/undecodable input files. Error messages are written to `stderr`.
 python -m unittest discover -s tests -v
 ```
 
+Run a single test module:
+
+```bash
+python -m unittest tests.test_inventory_content -v
+```
+
 ### Configuration
 
 `config/inventory.json` controls:
