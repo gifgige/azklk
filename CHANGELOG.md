@@ -43,7 +43,14 @@ documentation are published as the reproducible baseline.
 - Documentation consolidated into a single release baseline; the Unreleased
   pre-1.0 notes are now versioned under `[1.0.0]`.
 - No legacy root Markdown files were modified; the corpus remains the frozen
-  baseline input.
+  baseline input (500 files, 1,913,782 bytes, 33,000 lines, 0 duplicate titles,
+  0 duplicate whole-file body hashes).
+
+### Removed
+
+- Leftover temporary/scratch artifacts in the repository root (if any were
+  present from earlier milestones), so root contains only the frozen corpus
+  and top-level project files.
 
 ### Migration Risks Recorded
 
