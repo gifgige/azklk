@@ -29,8 +29,11 @@ documentation are published as the reproducible baseline.
   link inventory, and observed content contract.
 - `docs/architecture.md`: target directory layout, scanner data flow, module
   responsibilities, and invariants.
-- `README.md`: usage instructions, configuration reference, baseline summary,
-  and migration risks.
+- `docs/legacy-path-map.md`: archived mapping of legacy root paths to stable
+  baseline identities, retained for traceability after path migrations.
+- `README.md`: requirements, directory structure, command and config reference,
+  baseline verification, new-article workflow, migration risks, troubleshooting,
+  and rollback steps.
 - `tests/test_inventory_content.py`: unit and CLI tests for the scanner.
 - Scaffold directories `content/`, `docs/generated/`, `scripts/`, `tests/`,
   and `config/`.
