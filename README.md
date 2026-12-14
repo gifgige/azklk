@@ -107,7 +107,11 @@ clear configuration error rather than a partial scan.
 After any change, confirm both that the tests pass and that the generated
 reports match the committed baseline:
 
-## Directory Structure
+```bash
+python -m unittest discover -s tests -v
+python scripts/inventory_content.py
+git diff --exit-code -- docs/generated/
+```
 
 | Path | Purpose |
 | --- | --- |
