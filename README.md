@@ -171,6 +171,70 @@ branch (never edit the 500 root-level baseline files in place):
 7. **Generated artifacts:** `docs/generated/` is derived output. Regenerate it
    after any corpus change rather than hand-editing.
 
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `FileNotFoundError` / "root directory not found" | `--root` points to a missing or non-directory path | Pass an existing directory, typically `.` from the repo root |
+| `Configuration error` / invalid JSON | Malformed `config/inventory.json`, wrong type, or `max_file_bytes <= 0` | Restore the keys documented above; validate with `python -m json.tool config/inventory.json` |
+| `UnicodeDecodeError` / undecodable file | A corpus file is not valid in the configured `encoding` | Check the file bytes, then adjust `encoding` explicitly rather than silently ignoring errors |
+| `PermissionError` | Restricted read on an input file or write on a report path | Fix filesystem permissions; ensure `docs/generated/` is writable |
+| Empty or unexpected file count | `--root` changed, `include_pattern` too narrow, or scratch files placed in root | Keep only the 500 baseline Markdown files in root; store incoming articles outside `--root` |
+| `git diff` shows churn in `docs/generated/` | Someone hand-edited generated output, or line endings changed | Re-run `python scripts/inventory_content.py` and commit only genuine corpus changes |
+| `ModuleNotFoundError` in tests | Running from a different working directory | Run `python -m unittest discover -s tests -v` from the repository root |
+| Reports show 0 obfuscated domains but raw URLs look garbled | Expecting raw URL matching without normalization | Inspect `normalized_urls`; apply `normalize_obfuscated()` before comparing domains |
+
+If an error persists, capture the exact command, stderr output, Python version,
+and `git status --short` before changing configuration or corpus files.
+
+## Rollback
+
+The root corpus and generated reports are git-tracked, so recovery is a
+checkout away. Always inspect the current state first:
+
+```bash
+git status --short
+git diff --stat
+```
+
+- **Discard uncommitted edits to generated reports or config:**
+  ```bash
+  git restore config/inventory.json docs/generated/
+  ```
+- **Discard uncommitted edits to a single corpus file:**
+  ```bash
+  git restore -- "2026安全新常识：快3大小倍投方案--鼎信财经.md"
+  ```
+- **Discard all uncommitted changes in the working tree** (destructive;
+  stash first if any work must be kept):
+  ```bash
+  git stash push -u -m "pre-rollback checkpoint"
+  git restore .
+  ```
+- **Revert a committed change to the corpus or tooling:**
+  ```bash
+  git revert <commit-sha>
+  ```
+- **Return to the published baseline tag** (creates a detached HEAD; branch
+  before editing):
+  ```bash
+  git checkout v1.0.0
+  ```
+
+After any rollback, re-run the verification commands in "Verify the stable
+baseline" so generated reports and tests agree with the restored state.
+
+## Baseline at a glance
+
+- 500 files, 1,913,782 bytes, 33,000 lines
+- 500 files with CRLF line endings; 239 with obfuscated characters in domains
+- 13 distinct outbound URLs, each present in all 500 files
+- 0 duplicate titles, 0 duplicate whole-file body hashes
+
+See `docs/content-inventory.md` for the full analysis, `docs/architecture.md`
+for the directory contract, and `docs/legacy-path-map.md` for the archived
+legacy path mapping.
+
 ## Changelog
 
 See `CHANGELOG.md`.
