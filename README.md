@@ -113,15 +113,38 @@ python scripts/inventory_content.py
 git diff --exit-code -- docs/generated/
 ```
 
-| Path | Purpose |
-| --- | --- |
-| `*.md` | Legacy root corpus (frozen baseline input) |
-| `content/` | Destination for normalized/refactored content |
-| `config/` | Scanner and pipeline configuration |
-| `scripts/` | Inventory and future transformation tools |
-| `docs/` | Design docs and baseline findings |
-| `docs/generated/` | Reproducible generated reports |
-| `tests/` | Unit and CLI tests |
+A clean `git diff` on `docs/generated/` proves the corpus and scanner are
+unchanged relative to the published baseline.
+
+## Adding or Replacing an Article
+
+Only the baseline inventory is frozen. To add a new article to a refactored
+branch (never edit the 500 root-level baseline files in place):
+
+1. **Create a topic branch** from `main`:
+   ```bash
+   git checkout -b content/<short-topic>
+   ```
+2. **Stage the raw article** in a scratch directory outside `--root` (for
+   example `.work/incoming/`), so the inventory does not accidentally pick it
+   up as a 501st baseline file.
+3. **Inspect encoding and obfuscation** before writing any transformation:
+   run the scanner against the scratch directory with temporary output paths,
+   and check `obfuscated_characters`, `line_endings`, and normalized URLs.
+   Normalize domain obfuscation with `normalize_obfuscated()` before matching
+   URLs; see `scripts/inventory_content.py` and `docs/content-inventory.md`.
+4. **Choose a stable identifier**: do not key on `<source>` from the filename
+   (445 distinct suffixes for 500 files) or on whole-file hashes (bodies are
+   near-duplicates). Use the normalized title plus a content fingerprint, or an
+   explicit ID recorded in `docs/legacy-path-map.md` for legacy articles.
+5. **Write the normalized article** under `content/` using a single agreed
+   line-ending policy (LF); keep the original UTF-8 bytes in `.git` history.
+   Preserve an untouched copy of the original for rollback.
+6. **Re-run verification** (`tests` + inventory + `git diff` on generated
+   reports when the root corpus changed). If a config key changed, update
+   `config/inventory.json`, `README.md`, and `CHANGELOG.md` in the same commit.
+7. **Open a PR** listing added/removed paths, encoding decisions, and any
+   outbound-link changes. Do not commit scratch files or temporary reports.
 
 ## Migration Risks
 
